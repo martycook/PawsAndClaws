@@ -1,0 +1,2036 @@
+<!DOCTYPE html>
+<!--
+  Paws & Claws Vet Clinic
+  Copyright (c) 2026 Martin Cook
+  Released under the MIT License. See the LICENSE file that comes with the game.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PAWS & CLAWS VET CLINIC</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  body{display:flex;align-items:center;justify-content:center}
+  canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#000;cursor:default}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="800"></canvas>
+<script>
+'use strict';
+/* =====================================================================
+   PAWS & CLAWS VET CLINIC  -  prototype
+   640x400 framebuffer, EGA palette, isometric 2:1 tiles, synthesized audio
+   ===================================================================== */
+const W = 640, H = 400;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const PAL = ['#000000','#0000AA','#00AA00','#00AAAA','#AA0000','#AA00AA','#AA5500','#AAAAAA',
+             '#555555','#5555FF','#55FF55','#55FFFF','#FF5555','#FF55FF','#FFFF55','#FFFFFF'];
+const SKINS = ['#FFCC99','#E0A070','#B07040','#7A4A28'];
+const HAIRS = ['#221100','#663311','#AA5500','#DDDD55','#888888','#AA0000'];
+
+function resize() {
+  let s = Math.min(innerWidth / 1280, innerHeight / 800);
+  if (s >= 1 && s - Math.floor(s) < 0.25) s = Math.floor(s);   // crisp integer scale when close, else fill the window
+  cv.style.width = Math.floor(1280 * s) + 'px';
+  cv.style.height = Math.floor(800 * s) + 'px';
+}
+addEventListener('resize', resize); resize();
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------------------------------------------------------------- font */
+const GL = {
+ 'A':'.###.|#...#|#...#|#####|#...#|#...#|#...#','B':'####.|#...#|#...#|####.|#...#|#...#|####.',
+ 'C':'.###.|#...#|#....|#....|#....|#...#|.###.','D':'####.|#...#|#...#|#...#|#...#|#...#|####.',
+ 'E':'#####|#....|#....|####.|#....|#....|#####','F':'#####|#....|#....|####.|#....|#....|#....',
+ 'G':'.###.|#...#|#....|#.###|#...#|#...#|.###.','H':'#...#|#...#|#...#|#####|#...#|#...#|#...#',
+ 'I':'.###.|..#..|..#..|..#..|..#..|..#..|.###.','J':'..###|...#.|...#.|...#.|...#.|#..#.|.##..',
+ 'K':'#...#|#..#.|#.#..|##...|#.#..|#..#.|#...#','L':'#....|#....|#....|#....|#....|#....|#####',
+ 'M':'#...#|##.##|#.#.#|#.#.#|#...#|#...#|#...#','N':'#...#|##..#|#.#.#|#..##|#...#|#...#|#...#',
+ 'O':'.###.|#...#|#...#|#...#|#...#|#...#|.###.','P':'####.|#...#|#...#|####.|#....|#....|#....',
+ 'Q':'.###.|#...#|#...#|#...#|#.#.#|#..#.|.##.#','R':'####.|#...#|#...#|####.|#.#..|#..#.|#...#',
+ 'S':'.####|#....|#....|.###.|....#|....#|####.','T':'#####|..#..|..#..|..#..|..#..|..#..|..#..',
+ 'U':'#...#|#...#|#...#|#...#|#...#|#...#|.###.','V':'#...#|#...#|#...#|#...#|#...#|.#.#.|..#..',
+ 'W':'#...#|#...#|#...#|#.#.#|#.#.#|##.##|#...#','X':'#...#|#...#|.#.#.|..#..|.#.#.|#...#|#...#',
+ 'Y':'#...#|#...#|.#.#.|..#..|..#..|..#..|..#..','Z':'#####|....#|...#.|..#..|.#...|#....|#####',
+ '0':'.###.|#...#|#..##|#.#.#|##..#|#...#|.###.','1':'..#..|.##..|..#..|..#..|..#..|..#..|.###.',
+ '2':'.###.|#...#|....#|...#.|..#..|.#...|#####','3':'####.|....#|....#|.###.|....#|....#|####.',
+ '4':'...#.|..##.|.#.#.|#..#.|#####|...#.|...#.','5':'#####|#....|####.|....#|....#|#...#|.###.',
+ '6':'.###.|#....|#....|####.|#...#|#...#|.###.','7':'#####|....#|...#.|..#..|.#...|.#...|.#...',
+ '8':'.###.|#...#|#...#|.###.|#...#|#...#|.###.','9':'.###.|#...#|#...#|.####|....#|....#|.###.',
+ ' ':'.....|.....|.....|.....|.....|.....|.....','.':'.....|.....|.....|.....|.....|..#..|..#..',
+ ',':'.....|.....|.....|.....|..#..|..#..|.#...',':':'.....|..#..|..#..|.....|..#..|..#..|.....',
+ '!':'..#..|..#..|..#..|..#..|..#..|.....|..#..','?':'.###.|#...#|....#|...#.|..#..|.....|..#..',
+ '-':'.....|.....|.....|.###.|.....|.....|.....','+':'.....|..#..|..#..|#####|..#..|..#..|.....',
+ '/':'....#|....#|...#.|..#..|.#...|#....|#....','%':'##..#|##..#|...#.|..#..|.#...|#..##|#..##',
+ '$':'..#..|.####|#.#..|.###.|..#.#|####.|..#..','(':'...#.|..#..|.#...|.#...|.#...|..#..|...#.',
+ ')':'.#...|..#..|...#.|...#.|...#.|..#..|.#...','\'':'..#..|..#..|.....|.....|.....|.....|.....',
+ '=':'.....|.....|#####|.....|#####|.....|.....','>':'#....|.#...|..#..|...#.|..#..|.#...|#....',
+ '<':'...#.|..#..|.#...|#....|.#...|..#..|...#.','*':'.....|#.#.#|.###.|#####|.###.|#.#.#|.....',
+ '_':'.....|.....|.....|.....|.....|.....|#####','#':'.#.#.|#####|.#.#.|.#.#.|#####|.#.#.|.....',
+ '&':'.##..|#..#.|#.#..|.#...|#.#.#|#..#.|.##.#','|':'..#..|..#..|..#..|..#..|..#..|..#..|..#..',
+ '[':'.###.|.#...|.#...|.#...|.#...|.#...|.###.',']':'.###.|...#.|...#.|...#.|...#.|...#.|.###.',
+ '@':'.###.|#...#|#.###|#.#.#|#.###|#....|.###.'
+};
+const GCH = Object.keys(GL), GIDX = {};
+GCH.forEach((c, i) => GIDX[c] = i);
+const ATL = {};
+function atlas(col) {
+  if (ATL[col]) return ATL[col];
+  const c = document.createElement('canvas'); c.width = GCH.length * 6; c.height = 7;
+  const g = c.getContext('2d'); g.fillStyle = col;
+  GCH.forEach((ch, i) => GL[ch].split('|').forEach((row, y) => {
+    for (let x = 0; x < 5; x++) if (row[x] === '#') g.fillRect(i * 6 + x, y, 1, 1);
+  }));
+  return ATL[col] = c;
+}
+function text(s, x, y, col, sc) {
+  col = col || PAL[15]; sc = sc || 1; s = String(s).toUpperCase();
+  const a = atlas(col);
+  for (let i = 0; i < s.length; i++) {
+    const k = GIDX[s[i]]; if (k === undefined) continue;
+    ctx.drawImage(a, k * 6, 0, 6, 7, x + i * 6 * sc, y, 6 * sc, 7 * sc);
+  }
+}
+const textW = s => String(s).length * 6 - 1;
+function textC(s, cx, y, col, sc) { sc = sc || 1; text(s, Math.round(cx - (textW(s) * sc) / 2), y, col, sc); }
+function R(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
+
+/* ------------------------------------------------------------- storage */
+const store = (() => {                              // localStorage when the browser allows it, memory otherwise
+  const mem = {};
+  return {
+    get(k) { try { const v = localStorage.getItem(k); if (v !== null) return v; } catch (e) {} return k in mem ? mem[k] : null; },
+    set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+})();
+const PREFS = {music:5, sfx:10, muted:false};       // volumes are 0 to 10
+try { const sp = JSON.parse(store.get('pc_prefs')); if (sp) { ['music', 'sfx'].forEach(k => { if (Number.isFinite(sp[k])) PREFS[k] = Math.max(0, Math.min(10, Math.round(sp[k]))); }); PREFS.muted = !!sp.muted; } } catch (e) {}
+function savePrefs() { store.set('pc_prefs', JSON.stringify(PREFS)); }
+
+/* --------------------------------------------------------------- audio */
+let AC = null, master = null, mus = null, musGate = null, sfxG = null, muted = PREFS.muted, musicOn = true;
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function tone(freq, t0, dur, type, vol, slideTo, dest) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(vol, t0); if (dest === mus && mus) g.gain.setValueAtTime(vol, t0 + dur * 0.65);   // music notes hold, then fade
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(dest || sfxG || master); o.start(t0); o.stop(t0 + dur + 0.03);
+}
+const SFX = {
+  click:  t => tone(900, t, .04, 'square', .07),
+  door:   t => { tone(660, t, .1, 'triangle', .14); tone(520, t + .12, .2, 'triangle', .14); },
+  chime:  t => { tone(mtof(79), t, .1, 'square', .06); tone(mtof(84), t + .1, .16, 'square', .06); },
+  checkin:t => [72, 76, 79].forEach((m, i) => tone(mtof(m), t + i * .07, .1, 'square', .07)),
+  assign: t => { tone(mtof(67), t, .07, 'square', .07); tone(mtof(74), t + .07, .1, 'square', .07); },
+  alert:  t => { tone(mtof(84), t, .08, 'square', .08); tone(mtof(79), t + .1, .08, 'square', .08); tone(mtof(84), t + .2, .12, 'square', .08); },
+  refer:  t => tone(300, t, .45, 'sawtooth', .07, 1400),
+  ready:  t => [76, 79, 84, 88].forEach((m, i) => tone(mtof(m), t + i * .06, .1, 'triangle', .14)),
+  phone:  t => { for (let i = 0; i < 4; i++) { tone(1000, t + i * .4, .13, 'square', .05); tone(800, t + i * .4 + .14, .13, 'square', .05); } },
+  cash:   t => { tone(mtof(88), t, .06, 'square', .07); tone(mtof(95), t + .06, .25, 'square', .07); },
+  worse:  t => { tone(mtof(64), t, .12, 'square', .08); tone(mtof(58), t + .12, .22, 'square', .08); },
+  death:  t => [60, 59, 57, 53].forEach((m, i) => tone(mtof(m), t + i * .35, .55, 'triangle', .16)),
+  bad:    t => tone(220, t, .35, 'sawtooth', .09, 70),
+  good:   t => [72, 76, 79, 84, 88].forEach((m, i) => tone(mtof(m), t + i * .08, .12, 'square', .07)),
+};
+let QUIET = false, NOLOG = false;           // silenced while the clinic doctors auto-treat a case
+function sfx(n) { if (QUIET) return; if (AC && !muted && SFX[n]) SFX[n](AC.currentTime); }
+const MEL = [[72,0,76,0,79,0,76,0],[69,0,72,0,76,0,72,0],[69,0,72,0,77,0,72,0],[71,0,74,0,79,74,71,0],
+             [76,0,76,74,72,0,74,0],[72,0,69,0,72,76,0,0],[77,0,76,0,72,0,69,0],[71,74,0,74,79,0,0,0]];
+const ROOT = [48, 45, 41, 43, 48, 45, 41, 43];
+function startMusic() {
+  let step = 0, next = AC.currentTime + 0.15; const spb = 0.26;
+  setInterval(() => {
+    if (!musicOn) { next = AC.currentTime + 0.15; return; }          // paused: hold the tune where it is
+    while (next < AC.currentTime + 0.35) {
+      const bar = (step >> 3) % 8, s = step & 7;
+      const n = MEL[bar][s]; if (n) tone(mtof(n), next, spb * 0.9, 'square', 0.045, null, mus);
+      if (s % 2 === 0) tone(mtof(ROOT[bar] + (s % 4 === 2 ? 7 : 0)), next, spb * 1.6, 'triangle', 0.12, null, mus);
+      next += spb; step = (step + 1) % 64;
+    }
+  }, 60);
+}
+function initAudio() {
+  if (AC) { AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = muted ? 0 : 0.7; master.connect(AC.destination);
+    sfxG = AC.createGain(); sfxG.connect(master);
+    musGate = AC.createGain(); musGate.gain.value = musicOn ? 1 : 0; musGate.connect(master);
+    mus = AC.createGain(); mus.connect(musGate); applyVolumes();
+    startMusic();
+  } catch (e) { AC = null; }
+}
+const SFX_BOOST = 2.6;                              // sound effects are short and thin, so they get extra gain to sit above the music
+function setMusicOn(on) { if (on === musicOn) return; musicOn = on; if (musGate) musGate.gain.setTargetAtTime(on ? 1 : 0, AC.currentTime, 0.06); }
+function applyVolumes() { if (mus) mus.gain.value = PREFS.music / 10; if (sfxG) sfxG.gain.value = PREFS.sfx / 10 * SFX_BOOST; }
+function toggleMute() { muted = !muted; PREFS.muted = muted; savePrefs(); if (master) master.gain.value = muted ? 0 : 0.7; }
+function setPref(k, v) { PREFS[k] = Math.max(0, Math.min(10, v)); applyVolumes(); savePrefs(); }
+
+/* ----------------------------------------------------------- map / data */
+const MAP = [
+  '################',
+  '#eee#eee#eee#kk#',
+  '#eee#eee#eee#kk#',
+  '#eee#eee#eee#kk#',
+  '#w.w#w.w#w.w#.w#',
+  '#llllllllllllll#',
+  '#llllllllllllll#',
+  '#llllllllllllll#',
+  '#llllllllllllll#',
+  '#llllllllllllll#',
+  '#######d########',
+  '     sssss      '];
+const MW = 16, MH = 12;
+const BLOCK = new Set(['6,7', '7,7', '8,7', '11,9', '12,9', '13,9']);
+const D4 = [[1,0],[-1,0],[0,1],[0,-1]];
+function walk(i, j) {
+  if (i < 0 || j < 0 || i >= MW || j >= MH) return false;
+  const c = MAP[j][i]; if (c === '#' || c === 'w' || c === ' ') return false;
+  return !BLOCK.has(i + ',' + j);
+}
+function bfs(sx, sy, tx, ty) {
+  if (sx === tx && sy === ty) return [];
+  const q = [[sx, sy]], prev = new Map([[sx + ',' + sy, null]]);
+  for (let qi = 0; qi < q.length; qi++) {
+    const [x, y] = q[qi];
+    for (const [dx, dy] of D4) {
+      const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+      if (prev.has(k) || !walk(nx, ny)) continue;
+      prev.set(k, [x, y]);
+      if (nx === tx && ny === ty) {
+        const path = []; let c = [nx, ny];
+        while (c && !(c[0] === sx && c[1] === sy)) { path.push([c[0] + .5, c[1] + .5]); c = prev.get(c[0] + ',' + c[1]); }
+        return path.reverse();
+      }
+      q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+const deskSlots = [{tx:6,ty:8,p:null},{tx:7,ty:8,p:null},{tx:8,ty:8,p:null}];
+const pens = [[1,7],[2,7],[1,8],[2,8],[1,9],[2,9]].map(a => ({tx:a[0], ty:a[1], p:null}));
+const rooms = [
+  {id:'EXAM A', nx:2,  ny:2, px:3,  py:2, p:null},
+  {id:'EXAM B', nx:6,  ny:2, px:7,  py:2, p:null},
+  {id:'EXAM C', nx:10, ny:2, px:11, py:2, p:null, locked:true}];
+const kennels = [[13,2],[14,2],[13,1],[14,1]].map(([x, y]) => ({tx:x, ty:y, ny:3, p:null}));
+const DOOR = {tx:7, ty:11};
+
+const SPECIES = {
+  dog:    {names:['REX','BUDDY','MAX','LUNA','DAISY','BEAR','COOPER'], cols:['#AA5500','#DDAA44','#555555','#FFFFFF','#222222']},
+  cat:    {names:['MISO','WHISKERS','OLIVER','NALA','TOM','SHADOW','PEANUT'], cols:['#888888','#DD8833','#222222','#FFFFFF']},
+  rabbit: {names:['THUMPER','CLOVER','BUN BUN','HOPS','COCOA'], cols:['#FFFFFF','#AAAAAA','#AA7744']},
+  bird:   {names:['TWEET','KIWI','MANGO','POLLY','ZIGGY'], cols:['#5555FF','#55FF55','#FFFF55','#FF5555']},
+};
+const OWNERS = ['MRS. KIM','MR. OKAFOR','MS. LOPEZ','MR. SMITH','DR. PATEL','MRS. NGUYEN','MR. ROSSI','MS. DUBOIS','GRANDPA JOE','LITTLE TIMMY','MS. ANDERSEN','MR. TANAKA'];
+const AIL = [
+  {id:'limp',   name:'SPRAINED LEG',    cc:'LIMPING',          sp:['dog','cat','rabbit'], urg:1, treat:11, fee:60},
+  {id:'ear',    name:'EAR INFECTION',   cc:'SHAKING HEAD',     sp:['dog','cat','rabbit'], urg:1, treat:10, fee:55},
+  {id:'sock',   name:'ATE A SOCK',      cc:'VOMITING',         sp:['dog'],                urg:3, treat:16, fee:140},
+  {id:'hair',   name:'HAIRBALL',        cc:'COUGHING',         sp:['cat'],                urg:1, treat:9,  fee:45},
+  {id:'cutp',   name:'CUT PAW',         cc:'BLEEDING PAW',     sp:['dog','cat'],          urg:2, treat:12, fee:80},
+  {id:'fever',  name:'FEVER',           cc:'LETHARGIC',        sp:['dog','cat','rabbit','bird'], urg:2, treat:12, fee:70},
+  {id:'teeth',  name:'OVERGROWN TEETH', cc:'WON\'T EAT',       sp:['rabbit'],             urg:1, treat:10, fee:55},
+  {id:'wing',   name:'BROKEN WING',     cc:'CAN\'T FLY',       sp:['bird'],               urg:3, treat:15, fee:120},
+  {id:'feather',name:'FEATHER LOSS',    cc:'PLUCKING FEATHERS',sp:['bird'],               urg:1, treat:9,  fee:50},
+  {id:'kidney', name:'KIDNEY DISEASE',  cc:'DRINKING A LOT',   sp:['dog','cat','rabbit'], urg:2, treat:15, fee:300, spec:'nephro'},
+  {id:'cancer', name:'SUSPECTED CANCER',cc:'FOUND A LUMP',     sp:['dog','cat'],          urg:2, treat:16, fee:400, spec:'onco'},
+];
+const CL = {
+  nephro:{name:'NEPHROLOGY CLINIC', short:'NEPHRO', dur:60, good:.7, list:[],
+          plan:['DIALYSIS SCHEDULING','FLUID + DIET MANAGEMENT','MULTI-DAY STAYS']},
+  onco:  {name:'ONCOLOGY CLINIC',   short:'ONCO',   dur:70, good:.6, list:[],
+          plan:['STAGING + BIOPSY','CHEMO / RADIATION / SURGERY','TALKING WITH OWNERS']},
+};
+const INHOUSE_GOOD = 0.5;
+/* Gameplay numbers that the tutorial text also quotes: change them here and the help follows. */
+const VERSION = '1.0', DEVELOPER = 'MARTIN COOK';
+const LENGTHS = [{name:'SHORT', weeks:4}, {name:'MEDIUM', weeks:8}, {name:'LONG', weeks:16}];
+const DAY_SECONDS = 90;                      // real seconds in one in-game day (8:00 to 20:00)
+const CLOCK_RATE = 720 / DAY_SECONDS;        // game minutes per real second
+const COST_SCALE = DAY_SECONDS / 360;        // per-day money (wages, rent, hiring) was tuned for 360-second days; it scales with the day
+const pct = v => Math.round(v * 100) + '%';
+const TUNE = {autoSlip:.2, inhouseFailRep:5, deathRep:12, missRep:5, referPay:.35, visitPay:.5, visitRep:6, referRep:5, withdrawRep:3, fleeRep:3, rentDays:7, strikeQuit:2, rentStrikes:2, staffBonus:1.25, blind:.6, fit:1.3};
+const ARRIVAL_MIN = 20, ARRIVAL_MAX = 34;  // seconds between new patients at 1x speed
+/* Owner personalities: patience multiplies the 100 points an owner has at the desk. */
+const PERS = {
+  FRIENDLY: {label:'FRIENDLY', patience:1,    col:7},
+  CALM:     {label:'CALM',     patience:1.6,  col:11},
+  HURRIED:  {label:'HURRIED',  patience:.6,   col:14},
+  GENEROUS: {label:'GENEROUS', patience:1,    col:10, tip:.25, repBonus:1},
+  WORRIER:  {label:'WORRIER',  patience:.85,  col:13, relief:.1},
+};
+const PERS_ODDS = ['FRIENDLY', 'FRIENDLY', 'CALM', 'HURRIED', 'GENEROUS', 'WORRIER'];
+const pickPers = () => pick(PERS_ODDS);
+/* Naughty pets: chance per second of slipping out of a pen, seconds before a loose pet bolts for the door, chance of fussing at the exam (by nurse skill) */
+const ESCAPE = {dog:.03, cat:.045, rabbit:.045, bird:.04}, RUN_TIME = 22, FUSS = [.22, .13, .05];
+const URG = ['', 'ROUTINE', 'URGENT', 'CRITICAL'];
+const URGC = [0, 10, 14, 12];
+
+/* --------------------------------------------------------------- state */
+const G = {
+  mode:'title', view:'main', money:250, rep:50, day:1, clock:8 * 60, speed:1, weeks:8, cfg:{len:1}, setupRow:0, paused:false,
+  patients:[], ents:[], msgs:[], floaters:[], spawnT:1.5, nextId:1, sel:null, zoom:1,
+  cam:{x:64, y:200}, follow:false, served:0, lost:0, auto:true, missed:0, rentMissed:0, totalIncome:0, over:null, dayIncome:0, dayServed:0, dayLost:0, summary:null, stay:null, help:null, tipSeen:{}, t:0, at:0, dayStart:250,
+};
+const VIEW = {x:0, y:14, w:528, h:330};
+const mouse = {x:0, y:0, down:false, dx:0, dy:0, drag:false};
+const ui = {btns:[]};
+
+function log(t, c) { if (NOLOG) return; G.msgs.push({t:G.at, text:t, col:c === undefined ? 15 : c}); if (G.msgs.length > 30) G.msgs.shift(); }
+function floater(x, y, t, c) { G.floaters.push({x, y, text:t, col:c, t:0}); }
+
+function mkEnt(kind, x, y, o) {
+  const e = Object.assign({kind, x, y, path:[], cb:null, speed:2, trail:[], lt:null, follow:null, face:1, walk:0, moving:false, dead:false}, o);
+  G.ents.push(e); return e;
+}
+function go(e, tx, ty, cb) {
+  e.follow = null;
+  let p = bfs(Math.floor(e.x), Math.floor(e.y), tx, ty);
+  if (p === null) { e.x = tx + .5; e.y = ty + .5; p = []; }
+  if (p.length === 0) p = [[tx + .5, ty + .5]];
+  e.path = p; e.cb = cb || null;
+}
+function lead(leader, follower) {
+  leader.trail = []; leader.lt = null;
+  follower.follow = leader; follower.path = []; follower.cb = null;
+}
+function kill(e) { if (e) e.dead = true; }
+
+function stepTo(e, tx, ty, step, stop) {
+  const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+  if (d <= stop + 1e-6) { e.moving = false; return true; }
+  const m = Math.min(step, d - stop);
+  e.x += dx / d * m; e.y += dy / d * m;
+  const sdx = dx - dy; if (Math.abs(sdx) > 0.01) e.face = sdx > 0 ? 1 : -1;
+  e.walk += m; e.moving = true;
+  return d - m <= stop + 1e-6;
+}
+function updEnt(e, dt) {
+  if (e.dead) return;
+  if (e.follow) {
+    const L = e.follow; let tx, ty, stop;
+    if (L.trail.length >= 3) { tx = L.trail[0].x; ty = L.trail[0].y; stop = 0.03; }
+    else { tx = L.x; ty = L.y; stop = 0.55; }
+    stepTo(e, tx, ty, L.speed * 1.35 * dt, stop);
+  } else if (e.path.length) {
+    if (stepTo(e, e.path[0][0], e.path[0][1], e.speed * dt, 0)) e.path.shift();
+  } else {
+    e.moving = false;
+    if (e.cb) { const cb = e.cb; e.cb = null; cb(); }
+  }
+  if (!e.lt || Math.hypot(e.x - e.lt.x, e.y - e.lt.y) > 0.35) {
+    e.trail.push({x:e.x, y:e.y}); e.lt = {x:e.x, y:e.y}; if (e.trail.length > 4) e.trail.shift();
+  }
+}
+
+/* nurses */
+/* skills: 0 = poor (1.35x treatment time, 15% complication risk), 1 = ok, 2 = expert (0.7x time, owners tip 10%) */
+const NURSE_DEF = [
+  {name:'ANN', hx:6, hy:6, shirt:3,  hair:'#663311', skin:SKINS[0], wage:Math.round(100 * COST_SCALE), speed:2.2, skills:{dog:0, cat:2, rabbit:2, bird:2}, trained:{onco:0.25},  blurb:'GENTLE WITH SMALL PETS'},
+  {name:'BOB', hx:8, hy:6, shirt:13, hair:'#221100', skin:SKINS[2], wage:Math.round(100 * COST_SCALE), speed:2.9, skills:{dog:2, cat:1, rabbit:1, bird:0}, trained:{nephro:0.25}, blurb:'DOG PERSON - FAST ON HIS FEET'},
+];
+const NURSE_CARA = {name:'CARA', hx:7, hy:6, shirt:10, hair:'#AA0000', skin:SKINS[1], wage:Math.round(180 * COST_SCALE), speed:2.5, skills:{dog:1, cat:1, rabbit:1, bird:1}, trained:{nephro:0.2, onco:0.2}, blurb:'ALL-ROUNDER - TRAINED IN BOTH SPECIALTIES'};
+const HIRE_COST = Math.round(350 * COST_SCALE / 5) * 5;
+const ROSTER = [...NURSE_DEF, NURSE_CARA];
+const emp = name => nurses.find(n => n.name === name);
+function hire(def) {
+  if (emp(def.name) || G.money < HIRE_COST) return;
+  G.money -= HIRE_COST;
+  const n = mkEnt('nurse', DOOR.tx + .5, DOOR.ty + .5, {p:null, quitting:false, ...def}); nurses.push(n); go(n, def.hx, def.hy);
+  if (def.name === 'CARA') rooms[2].locked = false;
+  sfx('good'); sfx('door'); log(def.name + ' JOINED THE TEAM' + (def.name === 'CARA' ? ', AND EXAM C IS NOW OPEN!' : '!'), 10);
+}
+function canFire(n) { return !n.p && nurses.length > 1 && !(n.name === 'CARA' && rooms[2].p); }
+function dismiss(n) {
+  nurses.splice(nurses.indexOf(n), 1); if (n.name === 'CARA') rooms[2].locked = true;
+  if (G.sel && G.sel.n === n) G.sel = null; go(n, DOOR.tx, DOOR.ty, () => kill(n));
+}
+function fire(n) { if (!canFire(n)) return; dismiss(n); log(n.name + ' HAS LEFT.' + (n.name === 'CARA' ? ' EXAM C IS CLOSED AGAIN.' : ''), 14); }
+const payroll = () => nurses.reduce((a, n) => a + n.wage, 0);
+const RENT_BASE = Math.round(500 * COST_SCALE), RENT_EXAM_C = Math.round(150 * COST_SCALE);                 // charged at the end of every 7th day
+/* Reputation changes the rent: the first tier whose min the reputation reaches applies (listed best to worst). */
+const REP_RENT = [{min:80, mod:-.25}, {min:60, mod:-.10}, {min:30, mod:0}, {min:15, mod:.10}, {min:0, mod:.20}];
+const rentMod = () => REP_RENT.find(t => G.rep >= t.min).mod;
+const rentBase = () => RENT_BASE + (rooms[2].locked ? 0 : RENT_EXAM_C);
+const rentDue = () => Math.round(rentBase() * (1 + rentMod()) / 5) * 5;
+const daysToRent = () => TUNE.rentDays - (G.day % TUNE.rentDays);               // 7 = rent comes out at the end of today
+function endDay() {
+  const finalDay = G.day >= G.weeks * TUNE.rentDays;
+  const rows = nurses.map(n => [n.name, n.wage]), total = payroll(), rent = G.day % TUNE.rentDays === 0 ? rentDue() : 0, rentBaseAmt = rentBase(), rentMd = rentMod();
+  G.money -= total + rent; const unpaid = G.money < 0, notes = [];
+  let evicted = false;
+  if (rent) {
+    if (G.money < 0) {
+      G.rentMissed++;
+      if (G.rentMissed >= TUNE.rentStrikes) evicted = true;
+      else { notes.push('FINAL NOTICE FROM THE LANDLORD:'); notes.push("MISS NEXT WEEK'S RENT AND YOU'RE EVICTED!"); sfx('alert'); }
+    } else G.rentMissed = 0;
+  }
+  if (evicted) { G.rep = clamp(G.rep - TUNE.missRep, 0, 100); notes.length = 0; notes.push('THE LANDLORD HAS CHANGED THE LOCKS!'); }
+  else if (unpaid) {
+    G.rep = clamp(G.rep - TUNE.missRep, 0, 100); G.missed++;
+    if (G.missed >= TUNE.strikeQuit && nurses.length > 1) {
+      const v = nurses.slice().sort((a, b) => b.wage - a.wage)[0];
+      if (v.p) { v.quitting = true; notes.push(v.name + ' WILL QUIT AFTER THE CURRENT PATIENT!'); }
+      else { dismiss(v); notes.push(v.name + ' QUIT OVER UNPAID WAGES!'); }
+    } else if (G.missed >= TUNE.strikeQuit) { notes.push('YOUR LAST NURSE STAYS, BUT ONLY JUST.'); }
+    else { notes.push('THE NURSES ARE GRUMBLING.'); notes.push('MISS ANOTHER PAYDAY AND SOMEONE QUITS!'); }
+  } else G.missed = 0;
+  if (finalDay && !evicted) notes.push('YOUR CLINIC SURVIVED ALL ' + G.weeks + ' WEEKS!');
+  else if (!evicted && G.day % TUNE.rentDays === 0) notes.push('WEEK ' + (G.day / TUNE.rentDays) + ' IS DONE. A NEW WEEK BEGINS TOMORROW!');
+  G.summary = {day:G.day, income:G.dayIncome, wages:rows, total, rent, rentBase:rentBaseAmt, rentMod:rentMd, week:G.day / TUNE.rentDays, net:G.dayIncome - total - rent, served:G.dayServed, lost:G.dayLost, rep:G.rep, money:G.money, unpaid, notes, evicted, final:finalDay && !evicted};
+  log('DAY ' + G.day + ' ENDS. NET ' + (G.dayIncome - total - rent >= 0 ? '$' : '-$') + Math.abs(G.dayIncome - total - rent) + '.', 11);
+  G.day++; if (G.day % TUNE.rentDays === TUNE.rentDays - 1) log('RENT OF $' + rentDue() + ' IS DUE AT THE END OF TOMORROW.', 14); if (G.day % TUNE.rentDays === 0) log('RENT DAY! $' + rentDue() + ' COMES OUT TONIGHT.', 12); G.clock = 8 * 60; G.dayIncome = G.dayServed = G.dayLost = 0; G.paused = true; sfx(unpaid ? 'bad' : 'cash');
+}
+function closeSummary() {
+  const S = G.summary; G.summary = null;
+  if (S && (S.evicted || S.final)) clearSave();
+  if (S && S.evicted) { G.over = {day:S.day, served:G.served, lost:G.lost, income:G.totalIncome, rep:S.rep}; sfx('death'); return; }
+  if (S && S.final) { G.over = {win:true, weeks:G.weeks, served:G.served, lost:G.lost, income:G.totalIncome, money:S.money, rep:S.rep}; sfx('good'); return; }
+  G.paused = false; saveGame(true);
+}
+function newGame() {
+  Object.assign(G, {view:'main', money:250, rep:50, day:1, clock:8 * 60, speed:1, weeks:LENGTHS[G.cfg.len].weeks, paused:false, patients:[], ents:[], msgs:[], floaters:[],
+    spawnT:1.5, nextId:1, sel:null, zoom:1, cam:{x:64, y:200}, follow:false, served:0, lost:0, auto:true, missed:0, rentMissed:0,
+    dayIncome:0, dayServed:0, dayLost:0, totalIncome:0, summary:null, over:null, stay:null});
+  nurses.length = 0; NURSE_DEF.forEach(d => nurses.push(mkEnt('nurse', d.hx + .5, d.hy + .5, {p:null, quitting:false, ...d})));
+  rooms.forEach((r, i) => { r.p = null; r.locked = i === 2; });
+  [pens, kennels, deskSlots].forEach(list => list.forEach(x => { x.p = null; }));
+  CL.nephro.list.length = 0; CL.onco.list.length = 0;
+  log('A NEW CLINIC OPENS. GOOD LUCK!', 11);
+}
+/* ------------------------------------------------------------ save / load */
+const SAVE_KEY = 'pc_save';
+const SAVE_G = ['money', 'rep', 'day', 'clock', 'weeks', 'served', 'lost', 'auto', 'missed', 'rentMissed', 'dayIncome', 'dayServed', 'dayLost', 'totalIncome', 'nextId', 'spawnT', 'dayStart'];
+const canSave = () => G.mode === 'play' && !G.stay && !G.summary && !G.over;
+function snapshot() {
+  const keep = ['number', 'string', 'boolean'];
+  const patients = G.patients.filter(p => !p.gone && p.state !== 'LEAVING' && p.state !== 'DEAD').map(p => {
+    const o = {}; for (const k in p) { const v = p[k]; if (v === null || keep.includes(typeof v)) o[k] = v; }
+    o.aid = p.a.id; return o;
+  });
+  const g = {}; SAVE_G.forEach(k => { g[k] = G[k]; });
+  return {v:1, ver:VERSION, at:Date.now(), cfgLen:G.cfg.len, g, nurses:nurses.map(n => ({name:n.name, quitting:!!n.quitting})), patients,
+          lists:{nephro:CL.nephro.list.map(p => p.id), onco:CL.onco.list.map(p => p.id)}};
+}
+function saveGame(quiet) {
+  if (!canSave()) return false;
+  try { store.set(SAVE_KEY, JSON.stringify(snapshot())); } catch (e) { return false; }
+  if (!quiet) { log('GAME SAVED.', 10); sfx('good'); }
+  return true;
+}
+const clearSave = () => store.set(SAVE_KEY, '');
+let rawSave = null, parsedSave = null;
+function readSave() {
+  const raw = store.get(SAVE_KEY); if (!raw) return null;
+  if (raw !== rawSave) { rawSave = raw; try { const s = JSON.parse(raw); parsedSave = s && s.v === 1 && s.g && Array.isArray(s.patients) ? s : null; } catch (e) { parsedSave = null; } }
+  return parsedSave;
+}
+function restorePatient(p) {                        // put a saved patient somewhere sensible; in-flight steps are rolled back
+  const look = () => ({speed:1.9, p, shirt:Math.floor(rnd(1, 15)), hair:pick(HAIRS), skin:pick(SKINS)});
+  const toDesk = () => {
+    const sl = deskSlots.find(s => !s.p); if (!sl) return false;
+    p.state = 'DESK'; p.slot = sl; sl.p = p;
+    p.ownE = mkEnt('owner', sl.tx + .5, sl.ty + .5, look()); p.petE = mkPet(p, sl.tx + .5, sl.ty + .9); p.petE.follow = p.ownE; return true;
+  };
+  const toPen = () => {
+    p.phase = ''; p.timer = 0; p.outcome = null; p.fussy = false;
+    const pen = pensFree(); if (!pen) return toDesk();
+    p.state = 'WAITING'; p.pen = pen; pen.p = p; p.petE = mkPet(p, pen.tx + .5, pen.ty + .5); return true;
+  };
+  const toKennel = state => {
+    const k = kennels.find(k => !k.p); if (!k) return false;
+    k.p = p; p.kennel = k; p.state = state; p.petE = mkPet(p, k.tx + .5, k.ty + .5); return true;
+  };
+  switch (p.state) {
+    case 'ARRIVE': case 'DESK': return toDesk() || toPen();
+    case 'TO_KENNEL': case 'WAITK': if (p.outcome) { p.timer = p.total = 2; return toKennel('RECOVER') || toPen(); } return toPen();
+    case 'RECOVER': return toKennel('RECOVER') || toPen();
+    case 'READY': case 'CALLING': return toKennel('READY') || toPen();
+    case 'CALLED': case 'CHECKOUT': {
+      const sl = deskSlots.find(s => !s.p); if (!sl) return toKennel('READY') || toPen();
+      p.state = 'CHECKOUT'; p.slot = sl; sl.p = p;
+      p.ownE = mkEnt('owner', sl.tx + .5, sl.ty + .5, look()); p.petE = mkPet(p, sl.tx + .5, sl.ty + .9); p.petE.follow = p.ownE; return true;
+    }
+    case 'REFERRED': return true;
+    case 'RETWAIT': case 'RETURNING': p.state = 'RETWAIT'; return true;
+    default: return toPen();                        // waiting, running loose, being fetched, treated or decided on: back to a pen
+  }
+}
+function loadGame() {
+  const s = readSave(); if (!s) return false;
+  G.cfg.len = Math.max(0, Math.min(LENGTHS.length - 1, s.cfgLen | 0));
+  newGame(); G.ents = []; nurses.length = 0;
+  Object.assign(G, s.g); G.speed = 1;
+  s.nurses.forEach(sn => { const def = ROSTER.find(d => d.name === sn.name); if (def) nurses.push(mkEnt('nurse', def.hx + .5, def.hy + .5, {p:null, quitting:sn.quitting, ...def})); });
+  if (!nurses.length) nurses.push(mkEnt('nurse', NURSE_DEF[0].hx + .5, NURSE_DEF[0].hy + .5, {p:null, quitting:false, ...NURSE_DEF[0]}));
+  rooms[2].locked = !emp('CARA');
+  const byId = {};
+  s.patients.forEach(o => {
+    const a = AIL.find(x => x.id === o.aid); if (!a) return;
+    const p = Object.assign({}, o, {a, slot:null, pen:null, room:null, kennel:null, nurse:null, petE:null, ownE:null, stay:null, gone:false});
+    delete p.aid;
+    if (restorePatient(p)) { G.patients.push(p); byId[p.id] = p; }
+  });
+  ['nephro', 'onco'].forEach(k => { CL[k].list = (s.lists[k] || []).map(id => byId[id]).filter(Boolean); });
+  G.msgs = []; G.floaters = []; G.mode = 'play'; G.paused = true; G.help = null; G.about = false; G.prefs = null; G.view = 'main';
+  log('GAME LOADED. WELCOME BACK! PRESS SPACE WHEN READY.', 11);
+  return true;
+}
+const SKILL_T = [1.35, 1, 0.7], SKILL_LBL = ['POOR', 'OK', 'EXPERT'], SKILL_COL = [12, 7, 10];
+function estTime(n, p) { return Math.round((p.spec ? 8 : p.a.treat) * SKILL_T[n.skills[p.sp]] * (!p.spec && p.health < 50 ? 1.3 : 1)); }
+function inhouseChance(n, p) { return clamp(INHOUSE_GOOD + ((n && n.trained[p.spec]) || 0) + (n ? (n.skills[p.sp] - 1) * 0.05 : 0), 0.05, 0.95); }
+const nurses = NURSE_DEF.map(d => mkEnt('nurse', d.hx + .5, d.hy + .5, {p:null, quitting:false, ...d}));
+
+/* ------------------------------------------------------- patient logic */
+function mkPet(p, x, y) { return mkEnt('pet', x, y, {sp:p.sp, col:p.col, p, speed:2.3}); }
+function spawnPatient() {
+  const slot = deskSlots.find(s => !s.p); if (!slot) return null;
+  if (G.patients.filter(p => !p.gone).length >= 9) return null;
+  const a = Math.random() < 0.24 ? pick(AIL.filter(x => x.spec)) : pick(AIL.filter(x => !x.spec));
+  const sp = pick(a.sp), S = SPECIES[sp], pers = pickPers();
+  const p = {id:G.nextId++, pet:pick(S.names), sp, a, owner:pick(OWNERS), col:pick(S.cols), health:100, state:'ARRIVE',
+             patience:100 * PERS[pers].patience, pers, urg:a.urg, esc:0, waited:0, slot, pen:null, room:null, kennel:null, nurse:null, timer:0, total:1, phase:'',
+             fee:a.fee, spec:a.spec, outcome:null, referred:false, clinic:null, prog:0, cd:0, gone:false, age:0, petE:null, ownE:null};
+  slot.p = p;
+  p.ownE = mkEnt('owner', DOOR.tx + .5, DOOR.ty + .5, {speed:1.9, p, shirt:Math.floor(rnd(1, 15)), hair:pick(HAIRS), skin:pick(SKINS)});
+  p.petE = mkPet(p, DOOR.tx + .5, DOOR.ty + .9);
+  p.petE.follow = p.ownE;
+  go(p.ownE, slot.tx, slot.ty, () => { p.state = 'DESK'; sfx('chime'); log(p.owner + (p.pers === 'FRIENDLY' ? '' : ' (' + PERS[p.pers].label + ')') + ' IS AT THE DESK WITH ' + p.pet + ' - ' + p.a.cc, 14); });
+  G.patients.push(p); sfx('door');
+  return p;
+}
+function pensFree() { return pens.find(x => !x.p); }
+function checkIn(p) {
+  if (!p || p.state !== 'DESK') return;
+  const pen = pensFree();
+  if (!pen) { log('WAITING AREA IS FULL!', 12); sfx('bad'); return; }
+  sfx('checkin'); log(p.pet + ' CHECKED IN. TRIAGE: ' + URG[p.urg] + ' (' + p.a.cc + ')', URGC[p.urg]);
+  p.slot.p = null; p.slot = null; p.pen = pen; pen.p = p; p.state = 'WAITING';
+  go(p.petE, pen.tx, pen.ty);
+  const o = p.ownE; go(o, DOOR.tx, DOOR.ty, () => { kill(o); if (p.ownE === o) p.ownE = null; });
+}
+function freeRoom() { return rooms.find(r => !r.p && !r.locked); }
+function assign(p, n) {
+  if (!p || p.state !== 'WAITING' || n.p || n.quitting) return;
+  const room = freeRoom();
+  if (!room) { log('NO FREE EXAM ROOM!', 12); sfx('bad'); return; }
+  sfx('assign'); log(n.name + ' TAKES ' + p.pet + ' TO ' + room.id, 11);
+  n.p = p; p.nurse = n; room.p = p; p.room = room; p.state = 'FETCH';
+  go(n, p.pen.tx, p.pen.ty, () => {
+    p.pen.p = null; p.pen = null; lead(n, p.petE); p.state = 'TO_ROOM';
+    go(n, room.nx, room.ny, () => {
+      p.petE.follow = null;
+      go(p.petE, room.px, room.py, () => startTreat(p));
+    });
+  });
+}
+function startTreat(p) {
+  p.state = 'TREAT'; p.fussy = false;
+  const m = SKILL_T[p.nurse.skills[p.sp]];
+  if (p.spec) { p.phase = 'exam'; p.timer = p.total = Math.round(8 * m); } else { p.phase = 'full'; p.timer = p.total = Math.round(p.a.treat * m * (p.health < 50 ? 1.3 : 1)); }
+  if (Math.random() < FUSS[p.nurse.skills[p.sp]]) {
+    p.fussy = true; p.timer = p.total = Math.round(p.total * 1.4);
+    log(p.pet + " WON'T HOLD STILL! THIS WILL TAKE LONGER.", 14); sfx('worse'); if (p.petE) floater(p.petE.x, p.petE.y, 'WIGGLE!', 14);
+  }
+}
+const WALKT = []; for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) if (walk(i, j) && j < 10) WALKT.push([i, j]);
+function wander(p) {
+  if (p.state !== 'RUNAWAY' || !p.petE) return;
+  const far = WALKT.filter(([x, y]) => Math.hypot(x - p.petE.x, y - p.petE.y) > 3), [tx, ty] = pick(far.length ? far : WALKT);
+  go(p.petE, tx, ty, () => wander(p));
+}
+function escape(p) {
+  const pe = p.petE; if (!pe || (p.state !== 'WAITING' && p.state !== 'FETCH')) return;
+  const n = p.state === 'FETCH' ? p.nurse : null;           // a nurse already on her way to the pen simply gives chase
+  if (n && p.room) { p.room.p = null; p.room = null; }
+  p.state = 'RUNAWAY'; p.runT = RUN_TIME; p.chaser = n; p.rechase = 0; pe.speed = 1.6;
+  sfx('alert'); log(p.pet + ' ESCAPED FROM THE PEN! CATCH IT BEFORE IT RUNS OUT!', 12); floater(pe.x, pe.y, 'ESCAPED!', 12);
+  wander(p);
+}
+function catchWith(p, n) {
+  if (!p || p.state !== 'RUNAWAY' || p.chaser || !n || n.p || n.quitting) return;
+  n.p = p; p.nurse = n; p.chaser = n; p.rechase = 0; sfx('assign'); log(n.name + ' CHASES ' + p.pet + '!', 11);
+}
+function caught(p) {
+  const n = p.chaser, pe = p.petE, pen = p.pen; p.chaser = null; p.state = 'CARRY'; pe.speed = 2.3;
+  sfx('good'); log(n.name + ' CAUGHT ' + p.pet + '! BACK TO THE PEN.', 10); floater(pe.x, pe.y, 'GOT YA!', 10);
+  lead(n, pe);
+  go(n, pen.tx, pen.ty, () => { pe.follow = null; go(pe, pen.tx, pen.ty); if (p.state === 'CARRY') p.state = 'WAITING'; releaseNurse(p); });
+}
+function petFlees(p) {
+  p.chaser = null; if (p.nurse) releaseNurse(p);
+  if (p.petE) p.petE.speed = 3.4;
+  walkOutAngry(p, p.pet + ' RAN OUT THE DOOR! ' + p.owner + ' IS UPSET.', TUNE.fleeRep);
+}
+function decide(p, how) {
+  if (!p || p.state !== 'DECISION') return;
+  const n = p.nurse, room = p.room;
+  if (how === 'refer') {
+    const c = CL[p.spec];
+    sfx('refer'); log(p.pet + ' REFERRED TO ' + c.name + '. OWNER NOTIFIED.', 13);
+    p.referred = true; p.state = 'REFERRED'; p.clinic = p.spec; p.prog = 0;
+    c.list.push(p); room.p = null; p.room = null;
+    kill(p.petE); p.petE = null; releaseNurse(p);
+  } else {
+    sfx('click'); log('TREATING ' + p.pet + ' IN-HOUSE. FINGERS CROSSED...', 14);
+    p.state = 'TREAT'; p.phase = 'long'; p.timer = p.total = Math.round(p.a.treat * 2.5 * SKILL_T[n.skills[p.sp]]);
+  }
+}
+function finishTreat(p) {
+  const n = p.nurse, lvl = n ? n.skills[p.sp] : 1;
+  if (p.spec) p.outcome = Math.random() < inhouseChance(n, p) ? 'good' : 'poor';
+  else if (lvl === 0 && Math.random() < 0.15) { p.outcome = 'poor'; log(n.name + ' FUMBLED WITH ' + p.pet + ' - COMPLICATIONS!', 12); sfx('bad'); }
+  else { p.outcome = 'good'; if (lvl === 2) p.tip = true; }
+  if (p.spec) log(p.outcome === 'good' ? p.pet + ' RESPONDED WELL TO TREATMENT!' : p.pet + ' HAD COMPLICATIONS...', p.outcome === 'good' ? 10 : 12);
+  toKennel(p);
+}
+function releaseNurse(p) {
+  const n = p.nurse; if (!n) return;
+  n.p = null; p.nurse = null;
+  if (n.quitting) { dismiss(n); log(n.name + ' QUIT OVER UNPAID WAGES.', 12); sfx('bad'); return; }
+  go(n, n.hx, n.hy);
+}
+function toKennel(p) {
+  const k = kennels.find(k => !k.p);
+  if (!k) { p.state = 'WAITK'; return; }
+  k.p = p; p.kennel = k; p.state = 'TO_KENNEL';
+  const n = p.nurse, room = p.room;
+  if (room) { room.p = null; p.room = null; }
+  lead(n, p.petE);
+  go(n, k.tx, k.ny, () => {
+    p.petE.follow = null;
+    go(p.petE, k.tx, k.ty, () => { p.state = 'RECOVER'; p.timer = p.total = 5; releaseNurse(p); });
+  });
+}
+function callOwner(p) {
+  if (!p || p.state !== 'READY') return;
+  sfx('phone'); log('CALLING ' + p.owner + ' ABOUT ' + p.pet + '...', 11);
+  p.state = 'CALLING'; p.timer = 2.6;
+}
+function ownerArrives(p) {
+  const slot = deskSlots.find(s => !s.p); if (!slot) return;
+  slot.p = p; p.slot = slot; p.state = 'CALLED';
+  const o = p.ownE = mkEnt('owner', DOOR.tx + .5, DOOR.ty + .5, {speed:1.9, p, shirt:Math.floor(rnd(1, 15)), hair:pick(HAIRS), skin:pick(SKINS)});
+  sfx('door');
+  const k = p.kennel;
+  go(o, k.tx, k.ny, () => {
+    k.p = null; p.kennel = null;
+    lead(o, p.petE);
+    go(o, slot.tx, slot.ty, () => { p.state = 'CHECKOUT'; sfx('chime'); log(p.owner + ' IS READY TO PICK UP ' + p.pet, 14); });
+  });
+}
+function checkOut(p) {
+  if (!p || p.state !== 'CHECKOUT') return;
+  let pay = p.fee, rep = 2;
+  if (p.referred) { const vg = p.visited && p.outcome === 'good'; pay = Math.round(p.fee * (vg ? TUNE.visitPay : TUNE.referPay)); rep = p.outcome === 'good' ? (vg ? TUNE.visitRep : TUNE.referRep) : -1; }
+  else if (p.spec) { if (p.outcome === 'good') { pay = p.fee; rep = 3; } else { pay = Math.round(p.fee * 0.3); rep = -TUNE.inhouseFailRep; } }
+  else { if (p.health < 50) { rep = 0; pay = Math.round(p.fee * 0.8); } if (p.waited > 60 && p.pers !== 'CALM') rep -= 1; if (p.tip) { pay = Math.round(pay * 1.1); rep += 1; } }
+  const pr = PERS[p.pers] || PERS.FRIENDLY; let note = '';
+  if (pr.tip && rep >= 0) { const ex = Math.round(pay * pr.tip); pay += ex; rep += pr.repBonus; note = ' +$' + ex + ' TIP!'; }
+  if (pr.relief && p.outcome === 'good') { const ex = Math.round(pay * pr.relief); pay += ex; note = ' +$' + ex + ' TIP!'; }
+  if (p.pers === 'HURRIED' && p.waited > 25) { rep -= 1; note = ' GRUMBLED ABOUT THE WAIT.'; }
+  G.money += pay; G.rep = clamp(G.rep + rep, 0, 100); G.served++; G.dayIncome += pay; G.totalIncome += pay; G.dayServed++;
+  sfx(rep >= 0 ? 'cash' : 'bad');
+  log(p.owner + ' PAID $' + pay + '. REPUTATION ' + (rep >= 0 ? '+' : '') + rep + note, rep >= 0 ? 10 : 12);
+  const e = p.ownE; if (e) floater(e.x, e.y, '+$' + pay, 10);
+  p.state = 'LEAVING'; p.slot.p = null; p.slot = null;
+  const o = p.ownE, pe = p.petE;
+  go(o, DOOR.tx, DOOR.ty, () => { kill(o); kill(pe); p.gone = true; p.ownE = null; p.petE = null; if (G.sel && G.sel.p === p) G.sel = null; });
+}
+const DECAY = {1:0.5, 2:0.8, 3:1.2};   // health lost per second while untreated (desk or waiting area)
+function bump(p) {
+  if (p.urg < 3) p.urg++;
+  if (p.pers === 'WORRIER' && p.state === 'DESK') p.patience -= 15;
+  sfx('worse'); log(p.pet + (p.health < 30 ? ' IS CRITICAL!!' : ' IS GETTING WORSE!') + ' (' + URG[p.urg] + ')', 12);
+}
+function worsen(p, dt) {
+  p.health -= DECAY[p.urg] * dt;
+  if (p.health < 60 && p.esc < 1) { p.esc = 1; bump(p); }
+  if (p.health < 30 && p.esc < 2) { p.esc = 2; bump(p); }
+  if (p.health <= 0) petDies(p);
+}
+function petDies(p) {
+  G.rep = clamp(G.rep - TUNE.deathRep, 0, 100); G.lost++; G.dayLost++; sfx('death');
+  log(p.pet + ' HAS DIED. ' + p.owner + ' IS HEARTBROKEN.', 12);
+  p.health = 0; p.state = 'DEAD'; p.timer = 8;
+  const pe = p.petE; if (pe) { pe.follow = null; pe.path = []; pe.cb = null; pe.moving = false; }
+  p.chaser = null; if (p.nurse) releaseNurse(p);
+  if (p.slot) { p.slot.p = null; p.slot = null; }
+  const o = p.ownE; if (o) go(o, DOOR.tx, DOOR.ty, () => { kill(o); if (p.ownE === o) p.ownE = null; });
+}
+function walkOutAngry(p, why, repLoss) {
+  log(why, 12); sfx('bad'); G.rep = clamp(G.rep - repLoss, 0, 100);
+  p.state = 'LEAVING';
+  if (p.slot) { p.slot.p = null; p.slot = null; }
+  if (p.pen) { p.pen.p = null; p.pen = null; }
+  const done = () => { kill(p.ownE); kill(p.petE); p.gone = true; p.ownE = null; p.petE = null; if (G.sel && G.sel.p === p) G.sel = null; };
+  if (p.ownE) go(p.ownE, DOOR.tx, DOOR.ty, done); else go(p.petE, DOOR.tx, DOOR.ty, done);
+}
+function updPatient(p, dt) {
+  p.age += dt;
+  switch (p.state) {
+    case 'DESK':
+      p.patience -= dt; worsen(p, dt); if (p.state !== 'DESK') break;
+      if (p.patience <= 0) walkOutAngry(p, p.owner + ' GOT TIRED OF WAITING AND LEFT!', 3);
+      break;
+    case 'WAITING':
+      p.waited += dt; worsen(p, dt);
+      if (p.state === 'WAITING' && p.waited > 1 && Math.random() < ESCAPE[p.sp] * dt) escape(p);
+      break;
+    case 'FETCH': if (p.petE && Math.random() < ESCAPE[p.sp] * dt) escape(p); break;
+    case 'RUNAWAY': {
+      p.waited += dt; worsen(p, dt); if (p.state !== 'RUNAWAY') break;
+      const n = p.chaser, pe = p.petE;
+      if (n && pe) {
+        if (Math.hypot(n.x - pe.x, n.y - pe.y) < 0.9) { caught(p); break; }
+        p.rechase -= dt; if (p.rechase <= 0) { p.rechase = 0.35; go(n, Math.floor(pe.x), Math.floor(pe.y)); }
+      }
+      p.runT -= dt; if (p.runT <= 0) petFlees(p);
+      break;
+    }
+    case 'CARRY': worsen(p, dt); break;
+    case 'DEAD':
+      p.timer -= dt;
+      if (p.timer <= 0) {
+        if (p.pen) { p.pen.p = null; p.pen = null; }
+        kill(p.petE); p.petE = null; p.gone = true; if (G.sel && G.sel.p === p) G.sel = null;
+      }
+      break;
+    case 'TREAT':
+      p.timer -= dt;
+      if (p.timer <= 0) {
+        if (p.phase === 'exam') { p.state = 'DECISION'; sfx('alert'); log('DX: ' + p.a.name + ' FOR ' + p.pet + '! REFER OR TREAT HERE?', 14); }
+        else finishTreat(p);
+      }
+      break;
+    case 'WAITK': toKennel(p); break;
+    case 'RECOVER':
+      p.timer -= dt;
+      if (p.timer <= 0) {
+        p.health = p.outcome === 'poor' ? 45 : 100; p.state = 'READY'; sfx('ready');
+        log(p.pet + ' IS READY! CALL ' + p.owner + ' TO PICK UP.', 10);
+      }
+      break;
+    case 'CALLING': p.timer -= dt; if (p.timer <= 0) ownerArrives(p); break;
+    case 'REFERRED': {
+      if (p.stay) break;
+      const c = CL[p.clinic]; p.cd = Math.max(0, p.cd - dt);
+      p.prog = Math.min(1, p.prog + dt / c.dur);
+      if (p.prog >= 1) {
+        autoTreat(p);                                   // the clinic's own doctors run the whole case
+      }
+      break;
+    }
+    case 'RETWAIT': {
+      const k = kennels.find(k => !k.p); if (!k) break;
+      k.p = p; p.kennel = k; p.state = 'RETURNING';
+      p.petE = mkPet(p, DOOR.tx + .5, DOOR.ty + .5); sfx('door');
+      go(p.petE, k.tx, k.ty, () => { p.health = p.outcome === 'poor' ? 45 : 100; p.state = 'READY'; sfx('ready'); log(p.pet + ' IS BACK FROM SPECIALIST! CALL ' + p.owner + '.', 10); });
+      break;
+    }
+  }
+}
+function autoAssign() {
+  if (!G.auto) return;
+  G.patients.filter(p => p.state === 'RUNAWAY' && !p.chaser && p.petE).forEach(p => {
+    const idle = nurses.filter(n => !n.p && !n.quitting); if (!idle.length) return;
+    idle.sort((a, b) => Math.hypot(a.x - p.petE.x, a.y - p.petE.y) - Math.hypot(b.x - p.petE.x, b.y - p.petE.y));
+    catchWith(p, idle[0]);
+  });
+  for (let guard = 0; guard < 5; guard++) {
+    if (!freeRoom()) return;
+    const idle = nurses.filter(n => !n.p && !n.quitting); if (!idle.length) return;
+    const wait = G.patients.filter(p => p.state === 'WAITING' && p.pen).sort((a, b) => (b.urg - a.urg) || (a.health - b.health));
+    let done = false;
+    for (const p of wait) {
+      idle.sort((a, b) => (b.skills[p.sp] - a.skills[p.sp]) || (Math.hypot(a.x - p.pen.tx, a.y - p.pen.ty) - Math.hypot(b.x - p.pen.tx, b.y - p.pen.ty)));
+      const n = idle[0];
+      if (n.skills[p.sp] === 0 && p.waited < 12 && p.urg < 3) continue;     // hold out briefly for a better match
+      assign(p, n); done = true; break;
+    }
+    if (!done) return;
+  }
+}
+function step(dt) {
+  G.clock += dt * CLOCK_RATE;
+  if (G.clock >= 20 * 60) endDay();
+  const open = G.clock >= 8 * 60 && G.clock < 17 * 60;
+  G.spawnT -= dt;
+  if (G.spawnT <= 0) { if (open) spawnPatient(); G.spawnT = rnd(ARRIVAL_MIN, ARRIVAL_MAX); }
+  G.ents.forEach(e => updEnt(e, dt));
+  G.patients.forEach(p => { if (!p.gone) updPatient(p, dt); });
+  autoAssign();
+  G.ents = G.ents.filter(e => !e.dead);
+  G.patients = G.patients.filter(p => !p.gone);
+  G.floaters.forEach(f => f.t += dt); G.floaters = G.floaters.filter(f => f.t < 1.6);
+}
+
+/* ------------------------------------------------------ sprite caches */
+/* World art is drawn at 2x the UI resolution: 64x32 iso tiles on a 1280x800 buffer. */
+function mk(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); return c; }
+function diamondFill(g, cx, cy, hw, hh, col) {
+  g.fillStyle = col;
+  for (let r = 0; r < 2 * hh; r++) { const k = r < hh ? r + 1 : 2 * hh - r, w = Math.round(k * hw / hh) * 2; g.fillRect(cx - w / 2, cy - hh + r, w, 1); }
+}
+const SH = {};
+function shade(c, f) {
+  const key = c + f; if (SH[key]) return SH[key];
+  const n = parseInt(c.slice(1), 16); let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  r = Math.min(255, Math.round(r * f)); g = Math.min(255, Math.round(g * f)); b = Math.min(255, Math.round(b * f));
+  return SH[key] = '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+const FL = {}, BX = {}, MT = {};
+function floorImg(col) {
+  return FL[col] || (FL[col] = mk(64, 32, g => {
+    diamondFill(g, 32, 16, 32, 16, col);
+    g.fillStyle = 'rgba(0,0,0,0.12)';                        // grout lines on the lower edges
+    for (let x = 0; x < 32; x++) { g.fillRect(x, 16 + (x >> 1), 1, 1); g.fillRect(63 - x, 16 + (x >> 1), 1, 1); }
+  }));
+}
+function boxImg(h, top, left, right) {
+  const key = h + top + left + right;
+  return BX[key] || (BX[key] = mk(64, 32 + h, g => {
+    g.fillStyle = left;  for (let x = 0; x < 32; x++) g.fillRect(x, (x + 32) >> 1, 1, h + 1);
+    g.fillStyle = right; for (let x = 32; x < 64; x++) g.fillRect(x, (95 - x) >> 1, 1, h + 1);
+    diamondFill(g, 32, 16, 32, 16, top);
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(31, 31, 2, h + 1);          // corner seam
+    g.fillStyle = 'rgba(255,255,255,0.45)';                                   // lit top edges
+    for (let x = 0; x <= 32; x++) { const yy = 16 - (x >> 1); g.fillRect(32 - x, yy, 1, 1); g.fillRect(31 + x, yy, 1, 1); }
+  }));
+}
+function matImg(edge, col) { const k = edge + col; return MT[k] || (MT[k] = mk(48, 24, g => { diamondFill(g, 24, 12, 24, 12, edge); diamondFill(g, 24, 12, 20, 10, col); })); }
+const FLOORS = {
+  l:[floorImg(PAL[3]), floorImg(PAL[11])], e:[floorImg('#CCCCFF'), floorImg('#AAAAEE')], k:[floorImg(PAL[2]), floorImg('#22C022')],
+  '.':[floorImg('#AA8855'), floorImg('#AA8855')], d:[floorImg(PAL[4]), floorImg(PAL[4])], s:[floorImg('#777777'), floorImg('#666666')],
+};
+const px = (x, y) => [(x - y) * 32, (x + y) * 16];
+
+/* ------------------------------------------------------------ rendering */
+const statics = [];
+function wallH(i, j) { return MAP[j][i] === 'w' ? 8 : (i === 0 || j === 0) ? 44 : 12; }
+for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
+  if (MAP[j][i] === '#' || MAP[j][i] === 'w') statics.push({d:i + j + 1, draw:() => drawWall(i, j)});
+}
+[[6,7],[7,7],[8,7]].forEach(([i, j]) => statics.push({d:i + j + 1, draw:() => {
+  const [sx, sy] = px(i, j); ctx.drawImage(boxImg(18, '#DD8833', '#8A4A00', '#5A2E00'), sx - 32, sy - 18);
+  if (i === 7) {
+    const cx = sx, cy = sy - 2;
+    R(cx - 5, cy - 4, 10, 3, PAL[8]); R(cx - 2, cy - 8, 4, 5, PAL[8]);        // stand
+    R(cx - 10, cy - 24, 20, 16, PAL[8]); R(cx - 8, cy - 22, 16, 12, PAL[9]);  // monitor + screen
+    R(cx - 6, cy - 20, 9, 1, PAL[15]); R(cx - 6, cy - 17, 12, 1, PAL[11]); R(cx - 6, cy - 14, 7, 1, PAL[15]);
+    R(cx - 10, cy + 1, 14, 3, PAL[7]); R(cx + 8, cy - 1, 4, 4, PAL[14]); R(cx + 9, cy - 3, 2, 2, PAL[12]);  // keyboard, bell
+  }
+}}));
+rooms.forEach(r => statics.push({d:r.px + r.py + .9, draw:() => {
+  if (r.locked) return;
+  const [sx, sy] = px(r.px, r.py); ctx.drawImage(boxImg(10, PAL[15], PAL[7], PAL[8]), sx - 32, sy - 10);
+  R(sx - 14, sy + 4, 8, 3, PAL[11]); R(sx + 4, sy + 4, 8, 3, PAL[11]);        // sheet stripes
+}}));
+[[11,9],[12,9],[13,9]].forEach(([i, j]) => statics.push({d:i + j + 1, draw:() => {
+  const [sx, sy] = px(i, j); ctx.drawImage(boxImg(10, PAL[6], '#8A4A00', '#5A2E00'), sx - 32, sy - 10);
+}}));
+function plant(sx, sy) {
+  R(sx - 7, sy - 12, 14, 12, '#AA5500'); R(sx - 8, sy - 14, 16, 3, '#CC7722'); R(sx - 6, sy - 14, 12, 2, '#442200'); R(sx + 3, sy - 11, 4, 11, '#884400');
+  R(sx - 10, sy - 26, 20, 13, PAL[2]); R(sx - 6, sy - 34, 12, 10, PAL[2]); R(sx - 14, sy - 22, 7, 7, PAL[2]); R(sx + 7, sy - 22, 7, 7, PAL[2]);
+  R(sx - 8, sy - 18, 16, 3, '#007700'); R(sx - 7, sy - 28, 4, 4, PAL[10]); R(sx + 2, sy - 24, 5, 3, PAL[10]); R(sx - 2, sy - 33, 4, 3, PAL[10]);
+}
+[[1,5],[14,5],[14,9],[10,5]].forEach(([i, j]) => statics.push({d:i + j + 1, draw:() => { const [sx, sy] = px(i + .5, j + .5); plant(sx, sy + 6); }}));
+function decalLeft(i, j, c0, c1, d0, hh, col, H) {
+  const [sx, sy] = px(i, j);
+  for (let c = c0; c <= c1; c++) R(sx - 32 + c, sy + 16 - H + (c >> 1) + d0, 1, hh, col);
+}
+function drawWall(i, j) {
+  const H = wallH(i, j), [sx, sy] = px(i, j), hi = H > 12;
+  ctx.drawImage(boxImg(H, hi ? PAL[15] : PAL[7], hi ? PAL[11] : '#777777', hi ? PAL[3] : '#444444'), sx - 32, sy - H);
+  if (j === 0 && [2, 6, 10, 14].includes(i)) {            // windows
+    decalLeft(i, j, 6, 25, 10, 24, PAL[0], H); decalLeft(i, j, 8, 23, 12, 20, PAL[9], H); decalLeft(i, j, 8, 23, 12, 8, PAL[11], H);
+    decalLeft(i, j, 15, 16, 12, 20, PAL[15], H); decalLeft(i, j, 8, 23, 21, 1, PAL[15], H);
+  }
+  if (j === 0 && [3, 7, 11].includes(i)) {                         // first-aid poster
+    decalLeft(i, j, 8, 23, 8, 26, PAL[0], H); decalLeft(i, j, 9, 22, 9, 24, PAL[15], H);
+    decalLeft(i, j, 14, 17, 12, 14, PAL[4], H); decalLeft(i, j, 11, 20, 17, 4, PAL[4], H);
+  }
+}
+function outline(cx, cy, hw, hh, col) {
+  ctx.fillStyle = col;
+  for (let x = -hw; x <= hw; x++) { const yy = Math.round(hh * (1 - Math.abs(x) / hw)); ctx.fillRect(cx + x, cy - yy, 1, 1); ctx.fillRect(cx + x, cy + yy, 1, 1); }
+}
+
+/* sprites (foot of sprite at x,y) */
+function drawHuman(x, y, e, shirt, hair, skin, nurse) {
+  const ph = e.moving ? Math.sin(e.walk * 5) : 0, yy = y + (e.moving ? -Math.round(Math.abs(ph) * 2) : 0), f = e.face;
+  const sc = typeof shirt === 'number' ? PAL[shirt] : shirt, sd = shade(sc, 0.7), pants = nurse ? sd : '#333388', l1 = ph > .3 ? 3 : 0, l2 = ph < -.3 ? 3 : 0, a = Math.round(ph * 3);
+  R(x - 6, y - 10 - l1, 5, 10, pants); R(x + 1, y - 10 - l2, 5, 10, pants);
+  R(x - 7, y - 3 - l1, 6, 3, '#111111'); R(x + 1, y - 3 - l2, 6, 3, '#111111');
+  R(x - 11, yy - 22 + a, 3, 11, sc); R(x + 8, yy - 22 - a, 3, 11, sc);
+  R(x - 11, yy - 11 + a, 3, 3, skin); R(x + 8, yy - 11 - a, 3, 3, skin);
+  R(x - 8, yy - 23, 16, 14, sc); R(x + 4, yy - 23, 4, 14, sd); R(x - 8, yy - 11, 16, 2, sd);
+  R(x - 2, yy - 23, 4, 3, skin);
+  if (nurse) { R(x + 1, yy - 19, 4, 3, PAL[15]); R(x - 5, yy - 17, 3, 1, PAL[15]); }
+  R(x - 2, yy - 26, 4, 3, skin);
+  R(x - 6, yy - 36, 12, 11, skin); R(x - 7, yy - 38, 14, 5, hair);
+  if (f > 0) R(x - 7, yy - 36, 3, 9, hair); else R(x + 4, yy - 36, 3, 9, hair);
+  R(x - 3 + f, yy - 31, 2, 3, '#000000'); R(x + 1 + f, yy - 31, 2, 3, '#000000'); R(x - 1 + f, yy - 27, 3, 1, '#AA4444');
+  if (nurse) { R(x - 7, yy - 42, 14, 5, PAL[15]); R(x - 1, yy - 42, 2, 5, PAL[4]); R(x - 3, yy - 40, 6, 2, PAL[4]); }
+}
+function drawPet(x, y, e) {
+  const f = e.face, c = e.col, sd = shade(c, .72), li = shade(c, 1.3), mv = e.moving;
+  const s = mv ? Math.sin(e.walk * 9) : 0, a = s > 0 ? 2 : 0, b = mv ? (s > 0 ? 0 : 2) : 0, tw = Math.round(Math.sin(G.at * 9) * 2);
+  const hop = mv && e.sp === 'rabbit' ? -Math.round(Math.abs(Math.sin(e.walk * 6)) * 5) : 0;
+  const P = (dx, dy, w, h, col) => R(f > 0 ? x + dx : x - dx - w, y + dy + hop, w, h, col);
+  if (e.sp === 'dog') {
+    P(-10, -6 - b, 3, 6, sd); P(-5, -6 - a, 3, 6, sd);
+    P(-11, -15, 23, 10, c); P(-11, -7, 23, 2, sd); P(-5, -15, 7, 4, sd);
+    P(4, -6 - a, 3, 6, c); P(9, -6 - b, 3, 6, c);
+    P(8, -23, 11, 12, c); P(16, -17, 6, 6, '#E8C890'); P(20, -18, 3, 3, '#000000'); P(14, -20, 2, 2, '#000000');
+    P(8, -23, 4, 9, sd); P(8, -13, 4, 3, PAL[4]);
+    P(-15, -19 + tw, 5, 4, c); P(-17, -22 + tw, 3, 4, c);
+  } else if (e.sp === 'cat') {
+    P(-9, -6 - b, 3, 6, sd); P(-4, -6 - a, 3, 6, sd);
+    P(-10, -14, 20, 9, c); P(-7, -14, 2, 5, sd); P(-2, -14, 2, 5, sd); P(3, -14, 2, 5, sd);
+    P(4, -6 - a, 3, 6, c); P(8, -6 - b, 3, 6, c);
+    P(7, -22, 12, 11, c); P(7, -27, 3, 6, c); P(16, -27, 3, 6, c); P(8, -26, 1, 3, '#FF99AA'); P(17, -26, 1, 3, '#FF99AA');
+    P(10, -18, 2, 3, PAL[10]); P(15, -18, 2, 3, PAL[10]); P(13, -15, 2, 2, '#FF99AA'); P(18, -16, 5, 1, '#EEEEEE'); P(18, -14, 5, 1, '#EEEEEE');
+    P(-13, -14, 4, 3, c); P(-15, -30 + tw, 3, 17, c); P(-14, -32 + tw, 4, 3, sd);
+  } else if (e.sp === 'rabbit') {
+    P(-9, -5, 6, 5, sd); P(3, -5, 7, 5, c);
+    P(-10, -15, 18, 11, c); P(-8, -17, 14, 3, c); P(-12, -12, 5, 5, '#FFFFFF');
+    P(5, -22, 10, 9, c); P(5, -35, 3, 14, c); P(10, -35, 3, 14, c); P(6, -33, 1, 10, '#FF99AA'); P(11, -33, 1, 10, '#FF99AA');
+    P(11, -19, 2, 2, '#000000'); P(14, -16, 2, 2, '#FF99AA');
+  } else {
+    P(-1, -7, 2, 7, PAL[6]); P(3, -7, 2, 7, PAL[6]); P(-2, 0, 4, 1, PAL[6]); P(2, 0, 4, 1, PAL[6]);
+    P(-8, -20, 15, 14, c); P(-8, -9, 15, 3, sd); P(0, -17, 5, 8, li);
+    P(3, -28, 9, 9, c); P(12, -25, 5, 3, PAL[14]); P(12, -23, 5, 1, PAL[6]); P(8, -26, 2, 2, '#000000'); P(4, -31, 3, 4, c);
+    P(-6, -18, 9, 7, sd); P(-14, -15 + tw, 7, 3, sd); P(-14, -12 + tw, 6, 2, c);
+  }
+}
+function drawEnt(e) {
+  const [sx, sy] = px(e.x, e.y), x = Math.round(sx), y = Math.round(sy);
+  const lift = e.kind === 'pet' && e.p && (e.p.state === 'TREAT' || e.p.state === 'DECISION') ? 10 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x - 9, y - 2 - lift, 19, 5);
+  if (G.sel && ((G.sel.k === 'n' && G.sel.n === e) || (G.sel.k === 'p' && e.p === G.sel.p))) outline(x, y - lift, 22, 11, PAL[14]);
+  if (e.kind === 'nurse') drawHuman(x, y, e, e.shirt, e.hair, e.skin, true);
+  else if (e.kind === 'owner') drawHuman(x, y, e, e.shirt, e.hair, e.skin, false);
+  else if (e.p && e.p.state === 'DEAD') {                          // lying on its side
+    ctx.save(); ctx.translate(x, y - 8); ctx.rotate(Math.PI / 2 * (e.face > 0 ? 1 : -1)); drawPet(0, 0, e); ctx.restore();
+    R(x - 6, y - 24, 3, 3, '#000000'); R(x - 2, y - 24, 3, 3, '#000000');
+  }
+  else drawPet(x, y - lift, e);
+}
+function bar(x, y, w, f, col) { R(x - 1, y - 1, w + 2, 4, PAL[0]); R(x, y, w, 2, PAL[8]); R(x, y, Math.round(w * clamp(f, 0, 1)), 2, col); }
+/* ---- overlays: drawn at full world resolution (1280x800 space), above the sprites ---- */
+function textO(s, x, y, col, sc) {                      // text with a black outline
+  [[-2,0],[2,0],[0,-2],[0,2],[-2,-2],[2,-2],[-2,2],[2,2]].forEach(([dx, dy]) => text(s, x + dx * (sc > 2 ? 1 : 1), y + dy, PAL[0], sc));
+  text(s, x, y, col, sc);
+}
+function pbar(cx, y, w, f, col) {
+  const h = 6, x = cx - (w >> 1), fw = Math.round(w * clamp(f, 0, 1));
+  R(x - 2, y - 2, w + 4, h + 4, '#000000'); R(x, y, w, h, '#3a3a3a');
+  if (fw > 0) { R(x, y, fw, h, col); R(x, y, fw, 2, shade(col, 1.4)); R(x, y + h - 2, fw, 2, shade(col, 0.65)); }
+}
+function pip(x, y, col) { R(x, y, 12, 10, '#000000'); R(x + 2, y + 2, 8, 6, col); R(x + 2, y + 2, 8, 2, shade(col, 1.35)); }
+const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+function pbubble(cx, tipY, kind, bg) {
+  const w = 26, h = 24, y = tipY + Math.round(Math.sin(G.at * 5) * 2), bx = cx - (w >> 1), by = y - 8 - h;
+  R(bx - 2, by - 2, w + 4, h + 4, '#000000');
+  R(cx - 5, by + h + 2, 10, 2, '#000000'); R(cx - 3, by + h + 4, 6, 2, '#000000'); R(cx - 1, by + h + 6, 2, 2, '#000000');
+  R(bx, by, w, h, bg); R(bx, by, w, 3, shade(bg, 1.35)); R(bx, by + h - 3, w, 3, shade(bg, 0.7));
+  R(cx - 3, by + h, 6, 4, bg); R(cx - 1, by + h + 4, 2, 2, bg);
+  const ink = bg === PAL[13] ? PAL[15] : PAL[0];
+  if (kind === 'heart') HEART.forEach((row, r) => { for (let c = 0; c < 7; c++) if (row[c] === '#') R(cx - 7 + c * 2, by + 6 + r * 2, 2, 2, PAL[4]); });
+  else text(kind, cx - 5, by + 5, ink, 2);
+}
+function tag(cx, bottomY, str, col) {
+  const w = textW(str) * 2 + 12, h = 20, x = cx - (w >> 1), y = bottomY - h;
+  R(x - 2, y - 2, w + 4, h + 4, '#000000'); R(x, y, w, h, PAL[1]); R(x, y, w, 2, PAL[9]); R(x, y + h - 2, w, 2, '#000055');
+  textC(str, cx, y + 3, col, 2);
+}
+function sparkle(x, y, col) { R(x - 1, y - 4, 3, 9, col); R(x - 4, y - 1, 9, 3, col); }
+const PET_TOP = {dog:24, cat:28, rabbit:36, bird:32};
+function drawOverlay(e) {
+  const [sx, sy] = px(e.x, e.y), cx = Math.round(sx), fy = Math.round(sy);
+  const selected = G.sel && ((G.sel.k === 'n' && G.sel.n === e) || (G.sel.k === 'p' && e.p === G.sel.p));
+  if (e.kind === 'nurse') { if (G.sel && G.sel.k === 'n' && G.sel.n === e) tag(cx, fy - 50, e.name, PAL[14]); return; }
+  const p = e.p; if (!p) return;
+  if (e.kind === 'owner') {
+    const top = fy - 44;
+    if (p.state === 'DESK') pbubble(cx, top, '!', PAL[14]);
+    else if (p.state === 'CHECKOUT') pbubble(cx, top, '$', PAL[10]);
+    return;
+  }
+  if (p.state === 'DEAD') { tag(cx, fy - 34, 'R.I.P.', PAL[7]); return; }
+  const lift = p.state === 'TREAT' || p.state === 'DECISION' ? 10 : 0, top = PET_TOP[p.sp], base = fy - lift - top - 8;
+  let stack = base;
+  const hc = p.health > 50 ? PAL[10] : p.health > 25 ? PAL[14] : PAL[12];
+  if (p.state === 'WAITING' || p.state === 'DESK' || p.state === 'RUNAWAY' || p.state === 'CARRY') {
+    const crit = p.health < 25, flash = crit && (Math.floor(G.at * 4) & 1);
+    pbar(cx + 6, base, 30, p.health / 100, flash ? PAL[15] : hc); pip(cx - 24, base - 2, flash ? PAL[15] : PAL[URGC[p.urg]]); stack = base - 10;
+    if (crit || p.state === 'RUNAWAY') { pbubble(cx, base - 12, '!', PAL[crit ? 12 : 14]); stack = base - 52; }
+    else if (p.health < 50) { const f = (G.at * 1.5) % 1; R(cx + 18, base + 6 + Math.round(f * 12), 4, 5, PAL[11]); R(cx + 19, base + 3 + Math.round(f * 12), 2, 3, PAL[11]); }
+  }
+  else if (p.state === 'TREAT') { pbar(cx, base, 34, 1 - p.timer / p.total, PAL[11]); stack = base - 10;
+    for (let k = 0; k < 3; k++) { const ph = (G.at * 1.1 + k / 3) % 1; ctx.globalAlpha = 1 - ph; sparkle(cx + (k - 1) * 16 + Math.round(Math.sin(G.at * 4 + k) * 3), base - 6 - Math.round(ph * 22), PAL[11]); }
+    ctx.globalAlpha = 1; }
+  else if (p.state === 'RECOVER') { pbar(cx, base, 34, 1 - p.timer / p.total, PAL[10]); stack = base - 10; }
+  else if (p.state === 'DECISION') { pbubble(cx, base, '?', PAL[13]); stack = base - 40; }
+  else if (p.state === 'READY') { pbubble(cx, base, 'heart', PAL[10]); stack = base - 40; }
+  if (selected) tag(cx, stack - 4, p.pet, PAL[14]);
+}
+function drawWorld() {
+  ctx.save(); ctx.beginPath(); ctx.rect(VIEW.x * 2, VIEW.y * 2, VIEW.w * 2, VIEW.h * 2); ctx.clip();
+  ctx.fillStyle = '#0a0a1e'; ctx.fillRect(VIEW.x * 2, VIEW.y * 2, VIEW.w * 2, VIEW.h * 2);
+  ctx.translate(VIEW.x * 2 + VIEW.w, VIEW.y * 2 + VIEW.h); ctx.scale(G.zoom, G.zoom);
+  ctx.translate(-Math.round(G.cam.x), -Math.round(G.cam.y));
+  for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
+    const c = MAP[j][i]; if (c === '#' || c === 'w' || c === ' ') continue;
+    const [sx, sy] = px(i, j); ctx.drawImage(FLOORS[c][(i + j) & 1], sx - 32, sy);
+  }
+  pens.forEach(p => { const [sx, sy] = px(p.tx + .5, p.ty + .5); ctx.drawImage(matImg(PAL[13], PAL[5]), sx - 24, sy - 12); });
+  kennels.forEach(k => { const [sx, sy] = px(k.tx + .5, k.ty + .5); ctx.drawImage(matImg(PAL[14], PAL[6]), sx - 24, sy - 12); });
+  rooms.forEach(r => {
+    if (r.locked) {                                              // dim the closed room
+      ctx.globalAlpha = 0.6;
+      for (let j = 1; j <= 3; j++) for (let i = r.nx - 1; i <= r.nx + 1; i++) { const [tx, ty] = px(i, j); ctx.drawImage(floorImg('#000000'), tx - 32, ty); }
+      ctx.globalAlpha = 1; return;
+    }
+    const [sx, sy] = px(r.nx + .5, r.ny + .5); ctx.drawImage(matImg(PAL[11], PAL[3]), sx - 24, sy - 12);
+  });
+  const items = statics.slice();
+  G.ents.forEach(e => items.push({d:e.x + e.y, draw:() => drawEnt(e)}));
+  items.sort((a, b) => a.d - b.d);
+  items.forEach(it => it.draw());
+  G.ents.forEach(drawOverlay);
+  rooms.forEach(r => { if (r.locked) { const [sx, sy] = px(r.nx + .5, r.ny + .5); tag(Math.round(sx), Math.round(sy) + 4, 'CLOSED', PAL[12]); } });
+  G.floaters.forEach(f => {
+    const [sx, sy] = px(f.x, f.y); ctx.globalAlpha = Math.min(1, (1.6 - f.t) * 2);
+    textO(f.text, Math.round(sx - textW(f.text) * 3 / 2), Math.round(sy - 80 - f.t * 28), PAL[f.col], 3); ctx.globalAlpha = 1;
+  });
+  ctx.restore();
+}
+
+/* --------------------------------------------------------- UI helpers */
+function box(x, y, w, h, bg, title) {
+  R(x, y, w, h, PAL[0]); R(x + 1, y + 1, w - 2, h - 2, PAL[7]); R(x + 2, y + 2, w - 4, h - 4, PAL[bg === undefined ? 1 : bg]);
+  if (title) { R(x + 2, y + 2, w - 4, 10, PAL[7]); text(title, x + 5, y + 4, PAL[0]); }
+}
+function btn(x, y, w, h, label, fn, en, bg) {
+  en = en !== false; bg = bg === undefined ? 7 : bg;
+  const hover = en && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h;
+  R(x, y, w, h, PAL[0]); R(x + 1, y + 1, w - 2, h - 2, !en ? PAL[8] : hover ? PAL[14] : PAL[bg]);
+  if (en && !hover) { R(x + 1, y + 1, w - 2, 1, PAL[15]); R(x + 1, y + 1, 1, h - 2, PAL[15]); R(x + 1, y + h - 2, w - 2, 1, PAL[8]); R(x + w - 2, y + 1, 1, h - 2, PAL[8]); }
+  text(label, x + Math.floor((w - textW(label)) / 2), y + Math.floor((h - 7) / 2), !en ? PAL[7] : PAL[0]);
+  ui.btns.push({x, y, w, h, fn, en});
+}
+function hit(x, y, w, h, fn) { ui.btns.push({x, y, w, h, fn, en:true, silent:true}); }
+const STAT = {
+  ARRIVE:['ARRIVING', 7], DESK:['CHECK-IN!', 14], WAITING:['WAITING', 11], FETCH:['NURSE COMING', 7], TO_ROOM:['TO EXAM ROOM', 7],
+  TREAT:['TREATING', 11], DECISION:['DECIDE!', 13], TO_KENNEL:['TO RECOVERY', 7], WAITK:['NEED A KENNEL', 12], RECOVER:['RECOVERING', 10],
+  READY:['CALL OWNER!', 10], CALLING:['CALLING...', 7], CALLED:['OWNER COMING', 7], CHECKOUT:['CHECK OUT!', 14], REFERRED:['REFERRED', 13],
+  RUNAWAY:['LOOSE! CATCH IT', 12], CARRY:['BACK TO PEN', 7], RETWAIT:['RETURNING', 13], RETURNING:['RETURNING', 13], LEAVING:['LEAVING', 7], DEAD:['DECEASED', 12],
+};
+const ACTION = ['RUNAWAY', 'DECISION', 'CHECKOUT', 'DESK', 'READY', 'WAITING'];
+function statLabel(p) {
+  if (p.state === 'REFERRED' && p.stay) return ['IN STAY RD ' + (p.stay.round + 1), 13];
+  if (p.state === 'REFERRED') return ['AT ' + CL[p.clinic].short + ' ' + Math.floor(p.prog * 100) + '%', 13];
+  return STAT[p.state] || [p.state, 7];
+}
+function focusEnt(s) {
+  if (!s) return null;
+  if (s.k === 'n') return s.n;
+  return s.p.ownE && ['DESK', 'CALLED', 'CHECKOUT'].includes(s.p.state) ? s.p.ownE : (s.p.petE || s.p.ownE);
+}
+function select(sel, follow) {
+  G.sel = sel; G.follow = !!follow;
+  if (sel && sel.k === 'p' && sel.p.state === 'REFERRED') G.view = sel.p.clinic;
+  else if (sel && G.view !== 'main' && !(sel.k === 'p' && sel.p.state === 'REFERRED')) G.view = 'main';
+}
+function nextTask() {
+  const crit = G.patients.filter(p => (p.state === 'DESK' || p.state === 'WAITING') && p.health < 30).sort((a, b) => a.health - b.health)[0];
+  if (crit) { G.view = 'main'; select({k:'p', p:crit}, true); sfx('click'); return; }
+  for (const st of ACTION) {
+    const l = G.patients.filter(p => p.state === st);
+    if (l.length) { l.sort((a, b) => a.health - b.health); G.view = 'main'; select({k:'p', p:l[0]}, true); sfx('click'); return; }
+  }
+  log('NOTHING NEEDS YOU RIGHT NOW. NICE.', 11);
+}
+function actionCount() { return G.patients.filter(p => ACTION.includes(p.state)).length; }
+
+function drawTop() {
+  R(0, 0, W, 14, PAL[1]); R(0, 13, W, 1, PAL[7]);
+  const tabs = [['main', 'MAIN', 0], ['nephro', 'NEPHRO ' + CL.nephro.list.length, CL.nephro.list.length], ['onco', 'ONCO ' + CL.onco.list.length, CL.onco.list.length]];
+  let x = 3;
+  tabs.forEach(([k, label, n]) => { const w = textW(label) + 12; btn(x, 1, w, 12, label, () => { G.view = k; }, true, G.view === k ? 14 : n ? 10 : 7); x += w + 3; });   // green = pets there to visit
+  const n = actionCount();
+  btn(x + 3, 1, 62, 12, 'NEXT' + (n ? ' (' + n + ')' : ''), nextTask, true, n ? 10 : 7);
+  const hh = Math.floor(G.clock / 60), mm = Math.floor(G.clock % 60);
+  const open = G.clock >= 8 * 60 && G.clock < 17 * 60;
+  text('DAY ' + G.day + ' ' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + (G.view !== 'main' || G.stay ? ' PAUSED' : open ? '' : ' CLOSED'), 228, 3, PAL[G.view !== 'main' || G.stay ? 11 : open ? 15 : 12]);
+  text((G.money < 0 ? '-$' + (-G.money) : '$' + G.money), 372, 3, PAL[G.money < 0 ? 12 : 14]);
+  btn(411, 1, 11, 12, '?', () => openHelp(0), true, 11);
+  text('REP', 424, 3, PAL[7]);
+  R(443, 3, 52, 7, PAL[0]); R(444, 4, 50, 5, PAL[8]); R(444, 4, Math.round(G.rep / 2), 5, G.rep > 60 ? PAL[10] : G.rep > 30 ? PAL[14] : PAL[12]);
+  const wk = Math.min(G.weeks, Math.ceil(G.day / TUNE.rentDays));
+  text('WEEK ' + wk + '/' + G.weeks, 499, 3, PAL[7]);
+  btn(561, 1, 40, 12, 'PREFS', openPrefs, true, 7);
+  btn(604, 1, 33, 12, '||', () => { G.paused = !G.paused; }, true, G.paused ? 14 : 7);
+}
+function drawSidebar() {
+  R(528, 14, 112, 330, PAL[1]); R(528, 14, 1, 330, PAL[7]);
+  text('PATIENTS ' + G.patients.length, 534, 18, PAL[11]); if (G.lost) text('LOST ' + G.lost, 602, 18, PAL[12]);
+  G.patients.slice(0, 9).forEach((p, i) => {
+    const y = 29 + i * 22, sel = G.sel && G.sel.p === p, [lab, col] = statLabel(p);
+    if (sel) R(530, y - 2, 109, 21, PAL[9]);
+    R(534, y + 1, 4, 4, PAL[URGC[p.urg]]); text(p.pet, 541, y, PAL[15]); text(p.sp.slice(0, 3), 612, y, PAL[7]);
+    text(lab, 541, y + 9, PAL[col]);
+    hit(529, y - 2, 111, 21, () => select({k:'p', p}, true));
+  });
+  const ny = 29 + 9 * 22 - 4;
+  ctx.fillStyle = PAL[8]; ctx.fillRect(530, ny - 3, 108, 1);
+  text('STAFF', 534, ny, PAL[11]); text('WAGES $' + payroll(), 640 - 4 - textW('WAGES $' + payroll()), ny, PAL[14]);
+  ROSTER.forEach((def, i) => {
+    const y = ny + 10 + i * 13, n = emp(def.name), sel = n && G.sel && G.sel.n === n;
+    if (sel) R(530, y - 2, 109, 12, PAL[9]);
+    text(def.name, 534, y, PAL[n ? 15 : 8]);
+    if (n) {
+      text(n.quitting ? 'QUITS' : n.p ? 'BUSY' : 'FREE', 566, y, PAL[n.quitting ? 12 : n.p ? 14 : 10]);
+      hit(529, y - 2, 68, 12, () => select({k:'n', n}, true));
+      btn(598, y - 2, 38, 11, 'FIRE', () => fire(n), canFire(n), 12);
+    } else {
+      text('GONE', 566, y, PAL[8]);
+      btn(598, y - 2, 38, 11, 'HIRE', () => hire(def), G.money >= HIRE_COST, 14);
+    }
+  });
+  text('HIRE COST $' + HIRE_COST, 534, ny + 49, PAL[8]); text('CARA OPENS EXAM C', 534, ny + 58, PAL[8]);
+  const d = daysToRent();
+  const warn = G.rentMissed > 0, flash = warn && (Math.floor(G.at * 2) & 1);
+  text((warn ? '!' : '') + (d === TUNE.rentDays ? 'RENT $' + rentDue() + ' TODAY!' : 'RENT $' + rentDue() + ' IN ' + d + 'D'), 534, ny + 67, PAL[warn ? (flash ? 15 : 12) : d === TUNE.rentDays ? 12 : d <= 2 ? 14 : 7]);
+  const rm = rentMod();
+  if (rm) text(rm < 0 ? 'REP: RENT ' + pct(rm) : 'REP: RENT +' + pct(rm), 534, ny + 76, PAL[rm < 0 ? 10 : 12]);
+  let by = ny + 86;
+  btn(532, by, 104, 14, 'AUTO-ASSIGN ' + (G.auto ? 'ON' : 'OFF'), () => { G.auto = !G.auto; log(G.auto ? 'AUTO-ASSIGN ON: IDLE NURSES TAKE THE MOST URGENT PET.' : 'AUTO-ASSIGN OFF: YOU CHOOSE THE NURSE.', 11); }, true, G.auto ? 10 : 7);
+  text('KEY: T', 534, by + 17, PAL[8]);
+}
+function drawLog() {
+  const ms = G.msgs.filter(m => G.at - m.t < 9).slice(-3);
+  ms.forEach((m, i) => {
+    const y = VIEW.y + VIEW.h - 11 * (ms.length - i);
+    const a = clamp(9 - (G.at - m.t), 0, 1);
+    ctx.globalAlpha = Math.min(1, a * 1.5); R(0, y, textW(m.text) + 8, 10, PAL[0]); text(m.text, 4, y + 1, PAL[m.col]); ctx.globalAlpha = 1;
+  });
+}
+function pctText(v) { return Math.round(v * 100) + '%'; }
+function drawBottom() {
+  R(0, 344, W, 56, PAL[0]); R(0, 345, W, 55, PAL[1]); R(0, 344, W, 1, PAL[7]); R(0, 346, W, 1, PAL[8]);
+  const s = G.sel;
+  if (!s) {
+    text('CLICK A PET, OWNER OR NURSE - OR PICK ONE FROM THE LIST.', 8, 352, PAL[7]);
+    text('NEXT = JUMP TO WHATEVER NEEDS YOU.  ARROWS/WASD PAN, Z ZOOM, SPACE PAUSE.', 8, 364, PAL[8]);
+    text('FLOW: CHECK IN > ASSIGN NURSE > TREAT > CALL OWNER > CHECK OUT.  SPECIALTY CASES CAN BE REFERRED OUT.', 8, 376, PAL[8]);
+    text('M = MUTE   O = PREFERENCES   TAB = SWITCH CLINIC   F = FOLLOW   T = AUTO-ASSIGN', 8, 388, PAL[8]);
+    return;
+  }
+  if (s.k === 'n') {
+    const n = s.n; text('NURSE ' + n.name, 8, 351, PAL[14]);
+    text(n.p ? 'WORKING WITH ' + n.p.pet + ' (' + statLabel(n.p)[0] + ')' : 'AVAILABLE - SELECT A WAITING PET TO ASSIGN.', 8, 364, PAL[15]);
+    const sk = n.skills; let x = 8;
+    [['dog', 'DOG'], ['cat', 'CAT'], ['rabbit', 'RAB'], ['bird', 'BRD']].forEach(([k, lab]) => {
+      const t = lab + ' ' + ['-', '*', '**'][sk[k]]; text(t, x, 377, PAL[SKILL_COL[sk[k]]]); x += textW(t) + 14;
+    });
+    const tr = Object.keys(n.trained).map(k => CL[k].short + ' +' + Math.round(n.trained[k] * 100) + '%').join(' ');
+    text(n.blurb + (tr ? '   TRAINED: ' + tr : ''), 8, 389, PAL[8]);
+  } else {
+    const p = s.p, [lab, col] = statLabel(p);
+    text(p.pet + ' THE ' + p.sp, 8, 351, PAL[14]); text('OWNER ' + p.owner, 200, 351, PAL[7]);
+    const dxKnown = !p.spec || ['DECISION', 'REFERRED', 'RETWAIT', 'RETURNING'].includes(p.state) || p.phase === 'long' || p.outcome;
+    text((dxKnown ? 'DX: ' + p.a.name : 'COMPLAINT: ' + p.a.cc), 8, 363, PAL[15]);
+    text(URG[p.urg], 200, 363, PAL[URGC[p.urg]]);
+    text('STATUS: ' + lab, 8, 375, PAL[col]);
+    const pr = PERS[p.pers] || PERS.FRIENDLY; text('OWNER IS ' + pr.label, 200, 388, PAL[pr.col]);
+    if ((p.state === 'DESK' || p.state === 'WAITING') && p.health < 60) text(p.health < 30 ? 'CRITICAL - TREAT NOW!' : 'CONDITION WORSENING', 200, 375, PAL[12]);
+    text('HEALTH', 8, 388, PAL[7]); bar(52, 389, 90, p.health / 100, p.health > 50 ? PAL[10] : p.health > 25 ? PAL[14] : PAL[12]);
+    // actions
+    const X = 330;
+    if (p.state === 'DESK') btn(X, 352, 130, 15, 'CHECK IN', () => checkIn(p), !!pensFree(), 10);
+    else if (p.state === 'WAITING') {
+      text(G.auto ? 'AUTO-ASSIGN IS ON. OR PICK:' : 'ASSIGN A NURSE:', X, 351, PAL[7]);
+      nurses.forEach((n, i) => {
+        const bx = X + i * 76, lvl = n.skills[p.sp];
+        btn(bx, 362, 72, 15, n.name + (n.p ? ' BUSY' : ''), () => assign(p, n), !n.p && !n.quitting && !!freeRoom(), 10);
+        text(SKILL_LBL[lvl] + ' ' + estTime(n, p) + 'S', bx + 1, 380, PAL[SKILL_COL[lvl]]);
+      });
+      if (!freeRoom()) text('NO EXAM ROOM FREE', X, 390, PAL[12]);
+    } else if (p.state === 'RUNAWAY') {
+      text(p.chaser ? p.chaser.name + ' IS CHASING ' + p.pet + '!' : p.pet + ' IS LOOSE! SEND A NURSE:', X, 351, PAL[14]);
+      nurses.forEach((n, i) => { const bx = X + i * 76; btn(bx, 362, 72, 15, n.name + (n.p ? ' BUSY' : ''), () => catchWith(p, n), !n.p && !n.quitting && !p.chaser, 10); });
+      text('BOLTS FOR THE DOOR IN ' + Math.ceil(p.runT) + 'S!', X, 382, PAL[12]);
+    } else if (p.state === 'DECISION') {
+      const c = CL[p.spec];
+      btn(X, 350, 150, 15, 'REFER TO ' + c.short, () => decide(p, 'refer'), true, 13);
+      btn(X, 368, 150, 15, 'TREAT HERE', () => decide(p, 'treat'), true, 14);
+      text('REFER: ' + pct(autoOdds(p.spec).good) + ' GOOD, KEEP ' + pct(TUNE.referPay) + ' FEE', X + 156, 354, PAL[13]);
+      text('HERE: ' + pctText(inhouseChance(p.nurse, p)) + ' GOOD, FULL FEE', X + 156, 372, PAL[14]);
+      const tr = p.nurse && p.nurse.trained[p.spec];
+      text(p.nurse ? (tr ? p.nurse.name + ' IS TRAINED IN ' + c.short : p.nurse.name + ' HAS NO ' + c.short + ' TRAINING') : 'BAD OUTCOME HURTS REP', X + 156, 382, PAL[tr ? 10 : 8]);
+    } else if (p.state === 'READY') btn(X, 352, 130, 15, 'CALL OWNER', () => callOwner(p), true, 10);
+    else if (p.state === 'CHECKOUT') btn(X, 352, 130, 15, 'CHECK OUT', () => checkOut(p), true, 10);
+    else if (p.state === 'REFERRED') btn(X, 352, 150, 15, 'VISIT ' + CL[p.clinic].short + ' CLINIC', () => { G.view = p.clinic; }, true, 13);
+    else text('NOTHING TO DO RIGHT NOW.', X, 354, PAL[8]);
+  }
+  btn(566, 384, 70, 12, G.follow ? 'FOLLOWING' : 'FOLLOW', () => { G.follow = !G.follow; }, true, G.follow ? 14 : 7);
+  btn(566, 350, 70, 12, 'DESELECT', () => { G.sel = null; G.follow = false; }, true, 7);
+}
+function hazard(x, y, w, h) {
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c += 8) {
+    const on = (((c + r) >> 3) & 1) === 0; if (on) R(x + c, y + r, Math.min(8, w - c), 1, PAL[14]); else R(x + c, y + r, Math.min(8, w - c), 1, PAL[0]);
+  }
+}
+function drawClinic(key) {
+  return drawRefList(key);
+  const c = CL[key]; R(VIEW.x, VIEW.y, VIEW.w, VIEW.h, '#050514');
+  text(c.name, 14, VIEW.y + 10, PAL[11], 2);
+  hazard(0, VIEW.y + 32, VIEW.w, 6);
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 7; i++) outline(100 + (i - j) * 16, VIEW.y + 90 + (i + j) * 8, 15, 7, PAL[8]);
+  if (Math.floor(G.t * 1.5) & 1) textC('UNDER CONSTRUCTION', 140, VIEW.y + 62, PAL[14]);
+  text('PLANNED GAMEPLAY:', 14, VIEW.y + 190, PAL[11]);
+  c.plan.forEach((l, i) => text('> ' + l, 14, VIEW.y + 204 + i * 12, PAL[7]));
+  text('FOR NOW: AUTO-PILOT.', 14, VIEW.y + 250, PAL[8]);
+  text('ASSIST SPEEDS IT UP.', 14, VIEW.y + 262, PAL[8]);
+  box(270, VIEW.y + 46, 250, 270, 1, 'PATIENTS AT THIS CLINIC');
+  if (!c.list.length) text('NO PATIENTS RIGHT NOW.', 282, VIEW.y + 70, PAL[7]);
+  c.list.slice(0, 6).forEach((p, i) => {
+    const y = VIEW.y + 62 + i * 42;
+    text(p.pet + ' (' + p.sp + ')', 282, y, PAL[15]); text(p.a.name, 282, y + 10, PAL[13]);
+    bar(282, y + 24, 140, p.prog, PAL[10]); text(pctText(p.prog), 430, y + 22, PAL[14]);
+    btn(462, y + 2, 52, 15, 'ASSIST', () => { p.prog = Math.min(1, p.prog + 0.1); p.cd = 1.2; }, p.cd <= 0, 10);
+  });
+  btn(14, VIEW.y + 290, 120, 15, 'BACK TO MAIN', () => { G.view = 'main'; }, true, 14);
+}
+/* ------------------------------------------------------ specialty stays */
+/* Turn-based "rounds": you set the care plan for two staff each round; vitals drift; the pet is released or dies.
+   Each clinic is a spec in SC (actions, staff, vitals, rules, props). While a stay is open the main clinic is frozen. */
+const NMAX = 12, NMIN = 6, PERIOD = ['MORNING', 'AFTERNOON', 'NIGHT'];
+const REL = {nephro:{tox:45, hp:40, goodHp:75, goodTox:40, goodCom:40}, onco:{tumor:35, hp:40, goodTumor:25, goodHp:60, goodTrust:40}};
+const VN = {tox:'TOXINS', hyd:'HYDRATION', com:'COMFORT', hp:'HEALTH', tumor:'TUMOR', trust:'TRUST'};
+function actText(d) {                      // one legend entry built from the action's own numbers
+  const tags = [d.once && 'ONCE', d.needHp && 'HEALTH ' + d.needHp + '+', d.cost && '$' + d.cost, d.cool && 'NOT 2 IN A ROW'].filter(Boolean);
+  const eff = ['tumor', 'tox', 'hyd', 'com', 'trust', 'hp'].filter(k => d[k]).map(k => VN[k] + ' ' + (d[k] > 0 ? '+' : '') + d[k]).join(', ');
+  return d.label + (tags.length ? ' (' + tags.join(', ') + ')' : '') + ': ' + (d.info ? d.info + '; ' : '') + eff;
+}
+function buildLegend(C) {
+  const lines = []; let cur = '';
+  Object.values(C.acts).forEach(d => { const t = actText(d); if (cur && (cur + '   ' + t).length > 103) { lines.push(cur); cur = t; } else cur = cur ? cur + '   ' + t : t; });
+  if (cur) lines.push(cur);
+  return lines.map(l => [l, 11]).concat(C.notes.map(l => [l, 7]));
+}
+const SC = {};
+SC.nephro = {
+  title:'NEPHROLOGY CLINIC',
+  acts:{
+    fluids:  {label:'FLUIDS',   main:'hyd', hyd:22, tox:-6},
+    dialysis:{label:'DIALYSIS', main:'tox', tox:-30, hyd:-10, com:-8, cost:40, cool:true},
+    diet:    {label:'DIET',     main:'com', com:12, tox:-8},
+    meds:    {label:'MEDS',     main:'com', com:20, tox:-2, syringe:true},
+    observe: {label:'OBSERVE',  main:'hp',  hp:3, com:4},
+  },
+  staff:[
+    {name:'JO',  role:'RENAL TECH', best:['dialysis', 'diet'], shirt:'#2E8B8B', hair:'#663311', skin:'#E0A070'},
+    {name:'LEE', role:'ICU NURSE',  best:['fluids', 'meds'],   shirt:'#8B2E8B', hair:'#221100', skin:'#B07040'},
+  ],
+  vit:[
+    {k:'tox', label:'TOXINS (LOWER=BETTER)', lo:0,  hi:40,  col:v => v <= 40 ? 10 : v <= 65 ? 14 : 12},
+    {k:'hyd', label:'HYDRATION (40-80)',     lo:40, hi:80,  col:v => (v >= 40 && v <= 80) ? 10 : (v < 20 || v > 90) ? 12 : 14},
+    {k:'com', label:'COMFORT (50+)',         lo:50, hi:100, col:v => v >= 50 ? 10 : v >= 20 ? 14 : 12},
+  ],
+  start:p => ({tox:Math.round(rnd(62, 76)), hyd:Math.round(rnd(28, 40)), com:Math.round(rnd(38, 52))}),
+  drift(o) { o.tox += 12 + (o.hyd < 35 ? 6 : 0); o.hyd -= 12; o.com -= 6 + (o.tox > 60 ? 4 : 0); },
+  hpRule(o) {
+    let dh = 0; const why = [];
+    if (o.tox >= 100) { dh -= 20; why.push('TOXINS LETHAL!'); } else if (o.tox > 85) { dh -= 14; why.push('TOXINS CRITICAL'); } else if (o.tox > 65) { dh -= 7; why.push('TOXINS HIGH'); } else if (o.tox <= 40) dh += 3;
+    if (o.hyd < 20) { dh -= 10; why.push('DEHYDRATED'); } else if (o.hyd > 90) { dh -= 10; why.push('FLUID OVERLOAD'); } else if (o.hyd >= 40 && o.hyd <= 80) dh += 2;
+    if (o.com < 20) { dh -= 6; why.push('IN PAIN'); } else if (o.com >= 50) dh += 1;
+    return {dh, why};
+  },
+  crisis(S, o, lines) {
+    const kind = o.tox > 55 && Math.random() < .4 ? 'sz' : (Math.random() < .5 ? 'vom' : 'bp');
+    if (kind === 'vom') { o.com = clamp(o.com - 18, 0, 100); o.hyd = clamp(o.hyd - 12, 0, 100); lines.push(['VOMITING! COMFORT -18, HYDRATION -12', 12]); }
+    else if (kind === 'bp') { o.tox = clamp(o.tox + 15, 0, 100); lines.push(['BP SPIKE! TOXINS +15', 12]); }
+    else { o.hp -= 18; lines.push(['SEIZURE! HEALTH -18', 12]); }
+  },
+  luck(o, lines) { o.com = clamp(o.com + 10, 0, 100); lines.push(['APPETITE RETURNS! COMFORT +10', 10]); },
+  auto(S) {
+    const v = S.v, a = (S.last.includes('dialysis') || v.tox <= 30 || G.money < SC.nephro.acts.dialysis.cost) ? 'diet' : 'dialysis';
+    let b = v.hyd > 68 ? (a === 'diet' ? 'meds' : 'observe') : (v.com < 32 ? 'meds' : 'fluids'); if (b === a) b = 'observe'; return [a, b];
+  },
+  canRelease:S => S.round >= NMIN && S.v.tox <= REL.nephro.tox && S.v.hp >= REL.nephro.hp,
+  isGood:S => S.v.hp >= REL.nephro.goodHp && S.v.tox <= REL.nephro.goodTox && S.v.com >= REL.nephro.goodCom,
+  cyan:'CYAN = SAFE TO RELEASE ONCE TOXINS <= ' + REL.nephro.tox,
+  notYet:'NOT STABLE ENOUGH TO RELEASE: TOXINS MUST BE ' + REL.nephro.tox + ' OR LESS, HEALTH ' + REL.nephro.hp + '+.',
+  ready:'STABLE! RELEASE NOW, OR KEEP GOING FOR A BETTER RESULT (GOOD: HEALTH ' + REL.nephro.goodHp + '+, TOXINS ' + REL.nephro.goodTox + '-).',
+  intro:'IS ADMITTED. KEEP TOXINS LOW, HYDRATION 40-80, COMFORT UP.',
+  footer:'',
+  notes:['EACH ROUND THE DISEASE ADDS TOXINS, DRIES THE PET OUT AND HURTS COMFORT. WATCH THE YELLOW TICKS.', 'A BAD ROUND CAN BRING A CRISIS: VOMITING, A BP SPIKE OR A SEIZURE. KEEP A BUFFER.'],
+  props(S, g) {
+    const {SX, SY, cx, T, on} = g;
+    const ix = SX + 44; R(ix, SY + 36, 2, 100, PAL[7]); R(ix - 12, SY + 134, 26, 3, PAL[8]); R(ix - 8, SY + 36, 18, 2, PAL[7]);
+    R(ix - 6, SY + 40, 12, 26, '#CFE8F0'); R(ix - 6, SY + 40 + (on('fluids') ? Math.round(S.anim * 3) : 0), 12, 3, '#8CC'); R(ix - 6, SY + 56, 12, 10, '#9CD');
+    R(ix, SY + 66, 1, 48, '#9CD'); R(ix, SY + 114, cx - 66 - ix, 1, '#9CD');
+    if (on('fluids')) for (let k = 0; k < 2; k++) R(ix - 1, SY + 68 + Math.floor(((T * 40) + k * 20) % 40), 3, 3, PAL[11]);
+    const mx = SX + 262; R(mx, SY + 62, 46, 74, PAL[8]); R(mx + 2, SY + 64, 42, 70, '#777788'); R(mx + 5, SY + 68, 36, 18, '#000000');
+    text(on('dialysis') ? 'HD ON' : 'HD', mx + 9, SY + 74, on('dialysis') ? PAL[10] : PAL[8]);
+    for (let k = 0; k < 3; k++) R(mx + 7 + k * 12, SY + 92, 6, 6, on('dialysis') && ((Math.floor(T * 6) + k) & 1) ? PAL[10] : PAL[2]);
+    R(mx + 8, SY + 104, 12, 12, PAL[7]); R(mx + 26, SY + 104, 12, 12, PAL[7]);
+    const rl = on('dialysis') ? Math.floor(T * 8) & 1 : 0; R(mx + 12 + rl * 2, SY + 108, 4, 4, PAL[8]); R(mx + 30 + (1 - rl) * 2, SY + 108, 4, 4, PAL[8]);
+    R(cx + 62, SY + 112, mx - cx - 62, 2, PAL[4]); R(cx + 62, SY + 118, mx - cx - 62, 2, PAL[9]);
+    const bx = cx - 40, by = SY + 164; R(bx - 14, by, 28, 6, PAL[8]); R(bx - 12, by - 3, 24, 4, S.slots.includes('diet') ? PAL[6] : PAL[7]);
+    if (on('diet')) for (let k = 0; k < 3; k++) R(bx - 8 + k * 8, by - 8 - Math.floor((T * 12 + k * 4) % 10), 2, 3, PAL[7]);
+  },
+  side:S => [],
+};
+const ONC_BEST = {1:'surgery', 2:'radiation', 3:'chemo'};
+SC.onco = {
+  title:'ONCOLOGY CLINIC',
+  acts:{
+    stage:    {label:'STAGING',    main:'hp',    hp:-2, com:-3, once:true, info:'REVEALS THE STAGE'},
+    chemo:    {label:'CHEMO',      main:'tumor', tumor:-24, hp:-5, com:-7, cool:true},
+    radiation:{label:'RADIATION',  main:'tumor', tumor:-18, hp:-3, com:-4},
+    surgery:  {label:'SURGERY',    main:'tumor', tumor:-38, hp:-12, com:-9, once:true, needHp:45},
+    support:  {label:'SUPPORT',    main:'com',   com:20, hp:5, syringe:true},
+    talk:     {label:'OWNER TALK', main:'trust', trust:25, com:2},
+  },
+  staff:[
+    {name:'DR RAO', role:'ONCOLOGIST', best:['stage', 'surgery', 'radiation'], shirt:'#2E6EB0', hair:'#888888', skin:'#B07040'},
+    {name:'PAT',    role:'ONC NURSE',  best:['chemo', 'support', 'talk'],      shirt:'#B05A2E', hair:'#AA5500', skin:'#FFCC99'},
+  ],
+  vit:[
+    {k:'tumor', label:'TUMOR (LOWER=BETTER)', lo:0,  hi:30,  col:v => v <= 30 ? 10 : v <= 65 ? 14 : 12},
+    {k:'com',   label:'COMFORT (50+)',        lo:50, hi:100, col:v => v >= 50 ? 10 : v >= 20 ? 14 : 12},
+    {k:'trust', label:'OWNER TRUST (40+)',    lo:40, hi:100, col:v => v >= 40 ? 10 : v >= 15 ? 14 : 12},
+  ],
+  start(p, S) { S.stage = 1 + Math.floor(Math.random() * 3); S.known = false; S.surg = false; return {tumor:Math.round(rnd(60, 76)), com:Math.round(rnd(40, 55)), trust:Math.round(rnd(55, 70))}; },
+  eff(S, a) { if (a === 'stage' || !['chemo', 'radiation', 'surgery'].includes(a)) return 1; if (!S.known) return TUNE.blind; return ONC_BEST[S.stage] === a ? TUNE.fit : 1; },
+  can(S, k) { if (k === 'stage') return !S.known; if (k === 'surgery') return !S.surg && S.v.hp >= SC.onco.acts.surgery.needHp; return true; },
+  after(S, acts, lines) {
+    if (acts.includes('stage') && !S.known) { S.known = true; lines.push(['STAGE ' + S.stage + ' CANCER. ' + SC.onco.acts[ONC_BEST[S.stage]].label + ' WORKS BEST.', 11]); }
+    if (acts.includes('surgery')) { S.surg = true; lines.push(['SURGERY DONE.', 14]); }
+  },
+  drift(o, S) { o.tumor += 6 + (S.stage === 3 ? 2 : 0); o.hp -= 1; o.com -= 5 + (o.tumor > 60 ? 3 : 0); o.trust -= 4; },
+  hpRule(o) {
+    let dh = 0; const why = [];
+    if (o.tumor > 85) { dh -= 10; why.push('TUMOR SPREADING!'); } else if (o.tumor > 65) { dh -= 5; why.push('TUMOR GROWING'); } else if (o.tumor <= 30) dh += 3;
+    if (o.com < 20) { dh -= 6; why.push('IN PAIN'); } else if (o.com >= 50) dh += 1;
+    return {dh, why};
+  },
+  crisis(S, o, lines) {
+    const r = Math.random();
+    if (r < .35) { o.hp -= 10; lines.push(['INFECTION! HEALTH -10', 12]); }
+    else if (r < .7) { o.tumor = clamp(o.tumor + 12, 0, 100); lines.push(['TUMOR FLARE! TUMOR +12', 12]); }
+    else { o.trust = clamp(o.trust - 15, 0, 100); lines.push(['OWNER IS WORRIED. TRUST -15', 12]); }
+  },
+  luck(o, lines) { o.com = clamp(o.com + 10, 0, 100); lines.push(['A GOOD DAY! COMFORT +10', 10]); },
+  withdraw:S => S.v.trust <= 0,
+  auto(S) {
+    const v = S.v, best = ONC_BEST[S.stage];
+    if (!S.known) return ['stage', v.trust < 50 ? 'talk' : 'support'];
+    let s0 = (best === 'surgery' && !S.surg && v.hp >= SC.onco.acts.surgery.needHp) ? 'surgery' : 'radiation';
+    let s1 = v.trust < 45 ? 'talk' : (v.com < 40 || v.hp < 55) ? 'support' : (best === 'chemo' && !S.last.includes('chemo')) ? 'chemo' : 'support';
+    if (best === 'chemo' && !S.last.includes('chemo') && v.trust >= 45 && v.com >= 40 && v.hp >= 50) { s0 = 'radiation'; s1 = 'chemo'; }
+    return [s0, s1];
+  },
+  canRelease:S => S.round >= NMIN && S.v.tumor <= REL.onco.tumor && S.v.hp >= REL.onco.hp,
+  isGood:S => S.v.tumor <= REL.onco.goodTumor && S.v.hp >= REL.onco.goodHp && S.v.trust >= REL.onco.goodTrust,
+  cyan:'CYAN = SAFE TO RELEASE ONCE TUMOR <= ' + REL.onco.tumor,
+  notYet:'NOT READY TO RELEASE: TUMOR MUST BE ' + REL.onco.tumor + ' OR LESS, HEALTH ' + REL.onco.hp + '+.',
+  ready:'STABLE! RELEASE NOW, OR PUSH FOR A BETTER RESULT (GOOD: TUMOR ' + REL.onco.goodTumor + '-, HEALTH ' + REL.onco.goodHp + '+, TRUST ' + REL.onco.goodTrust + '+).',
+  intro:'IS ADMITTED. STAGE THE CANCER FIRST, THEN TREAT IT. KEEP THE OWNER ON SIDE.',
+  footer:'STAGE FIRST!',
+  notes:['UNSTAGED TREATMENT WORKS AT ' + pct(TUNE.blind) + ', THE BEST FIT GETS +' + pct(TUNE.fit - 1) + '. TRUST AT 0 AND THE OWNER TAKES THE PET HOME.'],
+  props(S, g) {
+    const {SX, SY, SW, cx, T, on} = g;
+    const ix = SX + 44; R(ix, SY + 36, 2, 100, PAL[7]); R(ix - 12, SY + 134, 26, 3, PAL[8]); R(ix - 8, SY + 36, 18, 2, PAL[7]);
+    R(ix - 6, SY + 40, 12, 26, '#E0C8F0'); R(ix - 6, SY + 52, 12, 14, '#B070D0'); R(ix, SY + 66, 1, 48, '#B070D0'); R(ix, SY + 114, cx - 66 - ix, 1, '#B070D0');
+    if (on('chemo')) for (let k = 0; k < 2; k++) R(ix - 1, SY + 68 + Math.floor(((T * 40) + k * 20) % 40), 3, 3, PAL[13]);
+    const mx = SX + 258, act = on('stage') || on('radiation');
+    R(mx, SY + 50, 56, 86, PAL[8]); R(mx + 2, SY + 52, 52, 82, '#777788'); R(mx + 8, SY + 60, 40, 40, '#000000'); R(mx + 10, SY + 62, 36, 36, act ? (Math.floor(T * 6) & 1 ? PAL[11] : PAL[13]) : '#223344');
+    R(mx + 18, SY + 70, 20, 20, '#000000'); text(on('stage') ? 'SCAN' : on('radiation') ? 'RAD' : 'ONC', mx + 20, SY + 106, act ? PAL[14] : PAL[7]);
+    for (let k = 0; k < 3; k++) R(mx + 8 + k * 14, SY + 118, 8, 6, act && ((Math.floor(T * 6) + k) & 1) ? PAL[10] : PAL[2]);
+    if (on('radiation') && (Math.floor(T * 12) & 1)) R(cx + 40, SY + 78, mx - cx - 40, 3, PAL[13]);
+    const lx = cx + 6; R(lx + 12, SY, 3, 20, PAL[8]); R(lx - 14, SY + 20, 56, 8, PAL[8]); for (let k = 0; k < 4; k++) R(lx - 10 + k * 14, SY + 24, 8, 4, on('surgery') ? PAL[14] : PAL[7]);
+    if (on('surgery')) { ctx.globalAlpha = .28; for (let k = 0; k < 6; k++) R(lx - 12 - k * 3, SY + 28 + k * 16, 52 + k * 6, 16, PAL[14]); ctx.globalAlpha = 1; }
+    if (on('talk')) { const ox = SX + 118, fy = SY + g.SH - 12; ctx.save(); ctx.translate(ox, fy); ctx.scale(2, 2); drawHuman(0, 0, {moving:false, walk:T, face:1}, '#CC8844', '#663311', '#E0A070', false); ctx.restore();
+      R(ox + 6, fy - 100, 10, 8, PAL[12]); R(ox + 16, fy - 100, 10, 8, PAL[12]); R(ox + 8, fy - 92, 16, 6, PAL[12]); R(ox + 12, fy - 86, 8, 4, PAL[12]); textC('OWNER', ox, fy + 2, PAL[11]); }
+  },
+  side:S => ['STAGE: ' + (S.known ? S.stage : 'UNKNOWN')],
+};
+
+Object.keys(SC).forEach(k => { SC[k].legend = buildLegend(SC[k]); });
+SC.nephro.footer = 'PAY $' + SC.nephro.acts.dialysis.cost + ' / DIALYSIS';
+function wrapT(s, n) {
+  const out = []; let cur = '';
+  String(s).split(' ').forEach(w => { if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; });
+  if (cur) out.push(cur); return out;
+}
+const vkeys = C => ['hp', ...C.vit.map(v => v.k)];
+function nSim(S, acts) {                       // one round of care + disease progression (no random events)
+  const C = SC[S.key], o = Object.assign({}, S.v);
+  acts.forEach((a, i) => {
+    if (!a) return; const d = C.acts[a], bonus = C.staff[i].best.includes(a) ? TUNE.staffBonus : 1;
+    vkeys(C).forEach(k => { if (d[k]) o[k] += d[k] * (d.main === k ? bonus * (C.eff ? C.eff(S, a) : 1) : 1); });
+  });
+  C.drift(o, S);
+  C.vit.forEach(v => { o[v.k] = clamp(Math.round(o[v.k]), 0, 100); });
+  return o;
+}
+function newStay(p) {
+  const C = SC[p.clinic], S = {p, key:p.clinic, round:0, v:null, slots:[null, null], last:[], phase:'plan', anim:0, log:[], end:null, pe:{sp:p.sp, col:p.col, face:1, moving:false, walk:0}};
+  S.v = Object.assign({hp:clamp(Math.round(p.health), 40, 75)}, C.start(p, S));
+  S.log.push({t:p.pet + ' ' + C.intro, c:11});
+  return S;
+}
+function startStay(p) {
+  if (G.stay || !p || p.state !== 'REFERRED' || !SC[p.clinic]) return;
+  const S = newStay(p);
+  p.stay = S; G.stay = S; G.view = p.clinic; sfx('door');
+  if (!G.tipSeen[p.clinic]) { G.tipSeen[p.clinic] = true; openHelp(p.clinic === 'nephro' ? 4 : 5); }
+}
+function nCanDo(S, i, k) {
+  if (S.phase !== 'plan' || S.auto) return false; const C = SC[S.key], d = C.acts[k];
+  if (S.slots[1 - i] === k) return false;
+  if (d.cool && S.last.includes(k)) return false;
+  if (d.cost && G.money < d.cost) return false;
+  if (C.can && !C.can(S, k)) return false;
+  return true;
+}
+function nCanRelease(S) { return S.phase === 'plan' && SC[S.key].canRelease(S); }
+function nRunRound(S) { if (S.phase !== 'plan' || !S.slots.some(a => a)) return; S.phase = 'run'; S.anim = 0; sfx('assign'); }
+function nResolve(S) {
+  const C = SC[S.key], acts = S.slots.slice(), lines = [], r = Math.random();
+  S.log.push({t:'R' + (S.round + 1) + ' ' + C.staff.map((n, i) => n.name.replace('DR ', '') + ':' + (acts[i] ? C.acts[acts[i]].label : 'IDLE')).join(' '), c:11});
+  acts.forEach(a => { if (a && C.acts[a].cost) G.money -= C.acts[a].cost; });
+  S.last = acts.filter(a => a && C.acts[a].cool);
+  const o = nSim(S, acts);
+  if (C.after) C.after(S, acts, lines);
+  if (S.round >= 1 && r < .5) { C.crisis(S, o, lines); sfx('worse'); } else if (r > .88) C.luck(o, lines);
+  const {dh, why} = C.hpRule(o); o.hp = clamp(Math.round(o.hp + dh), 0, 100);
+  why.forEach(w => lines.push([w, 12])); lines.push(['HEALTH ' + (dh >= 0 ? '+' : '') + dh, dh >= 0 ? 10 : 12]);
+  lines.forEach(([t, c]) => S.log.push({t, c}));
+  S.v = Object.fromEntries(vkeys(C).map(k => [k, o[k]])); S.round++; S.slots = [null, null]; S.phase = 'plan'; S.anim = 0;
+  if (S.v.hp <= 0) nEnd(S, 'dead');
+  else if (C.withdraw && C.withdraw(S)) nEnd(S, 'withdrawn');
+  else if (S.round >= NMAX) nEnd(S, 'released', true);
+}
+function autoPlan(S) {                          // the doctors' plan: a sensible default, with the odd slip
+  const C = SC[S.key], keys = Object.keys(C.acts), want = C.auto(S), was = S.auto; S.auto = false; S.slots = [null, null];
+  for (let i = 0; i < 2; i++) {
+    const legal = keys.filter(k => nCanDo(S, i, k)); if (!legal.length) continue;
+    S.slots[i] = Math.random() < TUNE.autoSlip || !legal.includes(want[i]) ? pick(legal) : want[i];
+  }
+  S.auto = was; return S.slots;
+}
+function autoRound(S) {
+  if (S.phase !== 'plan') return;
+  if (nCanRelease(S) && SC[S.key].isGood(S)) { nRelease(S); return; }
+  autoPlan(S); nResolve(S);
+}
+function autoFinish(S) { S.usedAuto = true; if (S.phase === 'run') nResolve(S); let g = 0; while (S.phase !== 'done' && g++ < NMAX + 4) autoRound(S); }
+function autoTreat(p) {                          // used for pets nobody visits
+  const S = newStay(p); QUIET = true; autoFinish(S); QUIET = false;
+  sfx(S.end.kind === 'dead' ? 'death' : p.outcome === 'good' ? 'good' : 'bad');
+}
+const ODDS = {};
+function autoOdds(key) {                         // measured odds for the doctors' auto-treat (cached)
+  if (ODDS[key]) return ODDS[key];
+  const sv = {money:G.money, rep:G.rep, lost:G.lost, dl:G.dayLost, msgs:G.msgs.length}; let good = 0, dead = 0; const N = 400;
+  NOLOG = QUIET = true;
+  for (let i = 0; i < N; i++) {
+    G.money = 9999; const p = {pet:'X', owner:'Y', a:{name:'X'}, sp:'dog', col:'#888888', health:Math.round(rnd(55, 75)), state:'REFERRED', clinic:key, fee:100}, S = newStay(p);
+    autoFinish(S); if (S.end.kind === 'dead') dead++; else if (p.outcome === 'good') good++;
+  }
+  NOLOG = QUIET = false; G.money = sv.money; G.rep = sv.rep; G.lost = sv.lost; G.dayLost = sv.dl; G.msgs.length = sv.msgs;
+  return ODDS[key] = {good:good / N, dead:dead / N};
+}
+function nRelease(S) { if (nCanRelease(S)) nEnd(S, 'released'); }
+function nEnd(S, kind, forced) {
+  const p = S.p, C = SC[S.key], c = CL[S.key], i = c.list.indexOf(p); if (i >= 0) c.list.splice(i, 1);
+  p.stay = null; S.phase = 'done';
+  if (kind === 'dead') {
+    S.end = {kind, text:p.pet + ' PASSED AWAY.', c:12};
+    G.rep = clamp(G.rep - TUNE.deathRep, 0, 100); G.lost++; G.dayLost++; sfx('death');
+    log(p.pet + ' DIED AT THE ' + c.short + ' CLINIC. ' + p.owner + ' IS HEARTBROKEN.', 12);
+    p.state = 'DEAD'; p.gone = true; if (G.sel && G.sel.p === p) G.sel = null;
+  } else {
+    const good = kind === 'released' && C.isGood(S);
+    p.outcome = good ? 'good' : 'poor'; p.visited = !S.usedAuto; p.state = 'RETWAIT'; sfx(good ? 'good' : 'bad');
+    const txt = kind === 'withdrawn' ? p.owner + ' LOST TRUST AND TOOK ' + p.pet + ' HOME EARLY.' : p.pet + (forced ? ' WAS DISCHARGED AFTER ' + NMAX + ' ROUNDS' : ' IS READY TO GO HOME') + (good ? ' - GREAT RESULT!' : ' - STILL FRAGILE.');
+    S.end = {kind, text:txt, c:good ? 10 : 14};
+    if (kind === 'withdrawn') G.rep = clamp(G.rep - TUNE.withdrawRep, 0, 100);
+    log(kind === 'withdrawn' ? txt : p.pet + ' LEFT ' + c.short + (good ? ' IN GREAT SHAPE!' : ' - STILL FRAGILE.'), good ? 10 : 14);
+  }
+}
+function leaveStay() { G.stay = null; G.view = 'main'; }
+function stayTick(dt) {
+  const S = G.stay;
+  if (S && S.auto && S.phase === 'plan') { S.usedAuto = true; if (nCanRelease(S) && SC[S.key].isGood(S)) nRelease(S); else { autoPlan(S); nRunRound(S); } }
+  if (S && S.phase === 'run') { S.anim += dt; if (S.anim >= 2.6) nResolve(S); } }
+function stayKey(k) {
+  const S = G.stay; if (!S) return;
+  if (k === 'm') toggleMute();
+  else if (k === 'h' || k === '?') openHelp(S.key === 'nephro' ? 4 : 5);
+  else if (k === ' ' || k === 'enter') { if (S.phase === 'done') leaveStay(); else if (!S.auto) nRunRound(S); }
+}
+
+/* --- drawing --- */
+function vbar(x, y, w, val, lo, hi, col, pred) {
+  R(x - 1, y - 1, w + 2, 7, PAL[0]); R(x, y, w, 5, PAL[8]); R(x, y, Math.round(w * val / 100), 5, col);
+  if (lo !== null) { R(x + Math.round(w * lo / 100), y - 2, 1, 9, PAL[15]); R(x + Math.round(w * hi / 100), y - 2, 1, 9, PAL[15]); }
+  if (pred !== undefined) R(x + Math.round(w * clamp(pred, 0, 100) / 100) - 1, y - 3, 2, 11, PAL[14]);
+}
+function ekg(x, y, w, hp, dead) {
+  R(x, y, w, 30, '#001008');
+  const P = hp > 60 ? 34 : hp > 30 ? 26 : 18, off = Math.floor(G.t * 40), col = dead ? PAL[12] : hp >= 60 ? PAL[10] : hp >= 30 ? PAL[14] : PAL[12];
+  let prev = 0;
+  for (let i = 0; i < w - 4; i++) {
+    const u = (((i + off) % P) + P) % P; let v = 0;
+    if (!dead) { if (u < 3) v = -2; else if (u === 10) v = 3; else if (u === 11 || u === 12) v = -11; else if (u === 13) v = 4; else if (u >= 20 && u < 24) v = -3; }
+    const a = Math.min(v, prev), b = Math.max(v, prev);
+    R(x + 2 + i, y + 18 + a, 1, b - a + 1, col); prev = v;
+  }
+  text(dead ? '---' : String(Math.round(60 + (100 - hp) * 0.9)), x + 3, y + 3, col);
+}
+function drawStayScene(S, SX, SY, SW, SH) {
+  const C = SC[S.key], run = S.phase === 'run', dead = S.end && S.end.kind === 'dead', hp = S.v.hp, cx = SX + 168, T = G.t;
+  const on = k => run && S.slots.includes(k);
+  R(SX, SY, SW, SH, '#2A5A66'); R(SX, SY + 96, SW, 18, '#1F4650'); R(SX, SY + 114, SW, SH - 114, '#55557A');
+  for (let i = 0; i < 6; i++) R(SX, SY + 124 + i * 16, SW, 1, '#4A4A6E');
+  R(SX, SY + 112, SW, 2, PAL[7]);
+  C.props(S, {SX, SY, SW, SH, cx, T, on});
+  const mox = SX + SW - 104, moy = SY + 6; R(mox, moy, 98, 40, PAL[0]); R(mox + 1, moy + 1, 96, 38, PAL[8]); ekg(mox + 3, moy + 8, 92, hp, dead);
+  text('HEART', mox + 40, moy + 2, PAL[7]);
+  R(cx - 74, SY + 136, 148, 4, PAL[8]); R(cx - 72, SY + 140, 6, 16, PAL[8]); R(cx + 66, SY + 140, 6, 16, PAL[8]);
+  R(cx - 74, SY + 122, 148, 14, '#CFE8F0'); R(cx - 74, SY + 134, 148, 3, '#9ABBC4'); R(cx - 74, SY + 118, 20, 6, '#E8F4F8');
+  ctx.save();
+  if (dead) { ctx.translate(cx, SY + 130); ctx.scale(3, 3); }
+  else { const bob = Math.sin(T * (2 + (100 - hp) / 35)) > .2 ? 1 : 0; ctx.translate(cx, SY + 124 + bob * 3); ctx.scale(3, 3); }
+  drawPet(0, 0, S.pe); ctx.restore();
+  if (dead) { R(cx - 56, SY + 84, 82, 48, '#E8F0F8'); R(cx - 56, SY + 84, 82, 3, '#B8C8D8'); R(cx - 56, SY + 128, 82, 4, '#B8C8D8'); }
+  if (!dead && hp < 35 && (Math.floor(T * 3) & 1)) textC('!', cx + 36, SY + 70, PAL[12], 3);
+  if (S.slots.some(a => a && C.acts[a].syringe && on(a))) { const sx = cx - 50 + Math.round(Math.min(1, S.anim / 1.2) * 40), sy = SY + 100; R(sx, sy, 14, 3, PAL[15]); R(sx + 14, sy + 1, 5, 1, PAL[7]); R(sx + 3, sy, 6, 3, PAL[14]); }
+  C.staff.forEach((n, i) => {
+    const act = S.slots[i], sway = run ? Math.round(Math.sin(T * 7 + i) * 3) : 0, nx = i ? SX + SW - 40 : SX + 44, fy = SY + SH - 12;
+    const e = {moving:run, walk:T, face:i ? -1 : 1};
+    ctx.save(); ctx.translate(nx + sway, fy); ctx.scale(2, 2); drawHuman(0, 0, e, n.shirt, n.hair, n.skin, true); ctx.restore();
+    textC(n.name, nx, fy + 2, PAL[11]);
+    if (act) { const l = C.acts[act].label, w = textW(l) + 6; R(nx - w / 2, fy - 100, w, 11, PAL[0]); R(nx - w / 2 + 1, fy - 99, w - 2, 9, run ? PAL[14] : PAL[7]); textC(l, nx, fy - 97, PAL[0]); }
+  });
+}
+function drawStay(S) {
+  const C = SC[S.key], p = S.p, v = S.v, run = S.phase === 'run', done = S.phase === 'done', day = Math.floor(Math.min(S.round, NMAX - 1) / 3) + 1;
+  R(VIEW.x, VIEW.y, VIEW.w, VIEW.h, '#050514');
+  text(C.title + ' - ' + p.pet + ' (' + p.sp + ')', 6, VIEW.y + 3, PAL[11]);
+  const hd = done ? 'STAY OVER' : 'DAY ' + day + ' ' + PERIOD[S.round % 3] + '  ROUND ' + Math.min(S.round + 1, NMAX) + '/' + NMAX;
+  text(hd, VIEW.w - 6 - textW(hd), VIEW.y + 3, PAL[14]);
+  const SX = 4, SY = VIEW.y + 14, SW = 336, SH = 200;
+  drawStayScene(S, SX, SY, SW, SH);
+  box(344, SY, 180, SH, 1, 'VITALS');
+  const planO = !run && !done ? nSim(S, S.slots) : null, pdh = planO ? C.hpRule(planO).dh : 0;
+  const rows = [['HEALTH', v.hp, null, null, v.hp >= 60 ? PAL[10] : v.hp >= 30 ? PAL[14] : PAL[12], planO ? planO.hp + pdh : undefined]]
+    .concat(C.vit.map(d => [d.label, v[d.k], d.lo, d.hi, PAL[d.col(v[d.k])], planO && planO[d.k]]));
+  rows.forEach(([l, val, lo, hi, col, pr], i) => { const y = SY + 16 + i * 20; text(l, 350, y, PAL[7]); text(String(val), 518 - textW(String(val)), y, PAL[15]); vbar(350, y + 9, 168, val, lo, hi, col, pr || undefined); });
+  R(350, SY + 98, 168, 1, PAL[8]);
+  const lines = []; S.log.forEach(e => wrapT(e.t, 27).forEach((s, j) => lines.push({s:(j ? ' ' : '') + s, c:e.c})));
+  lines.slice(-12).forEach((l, i) => text(l.s, 350, SY + 103 + i * 8, PAL[l.c]));
+  if (planO) text('FORECAST: ' + C.vit.map(d => d.label.split(' ')[0] + ' ' + planO[d.k]).join('  ') + '  HEALTH ' + (pdh >= 0 ? '+' : '') + (planO.hp + pdh - v.hp), 6, SY + SH + 4, PAL[11]);
+  else if (run) text('THE TEAM IS WORKING...', 6, SY + SH + 4, PAL[14]);
+  const keys = Object.keys(C.acts), n = keys.length, step = Math.floor((VIEW.w - 92 - 6) / n), bw = step - 3;
+  C.staff.forEach((st, i) => {
+    const y = SY + SH + 16 + i * 18; text(st.name, 6, y + 1, PAL[15]); text(st.role, 6, y + 8, PAL[8]);
+    keys.forEach((k, j) => {
+      const sel = S.slots[i] === k, star = st.best.includes(k) ? '*' : '';
+      btn(92 + j * step, y, bw, 15, C.acts[k].label + star, () => { S.slots[i] = sel ? null : k; }, nCanDo(S, i, k) || (sel && S.phase === 'plan'), sel ? 10 : 7);
+    });
+  });
+  const ty = SY + SH + 56; text('STAY', 6, ty + 2, PAL[7]);
+  for (let r = 0; r < NMAX; r++) {
+    const x = 92 + r * 35, cur = r === S.round && !done;
+    R(x, ty, 31, 9, PAL[0]); R(x + 1, ty + 1, 29, 7, r < S.round ? PAL[10] : cur ? PAL[14] : r >= NMIN ? PAL[3] : PAL[8]);
+    text(String(r + 1), x + 15 - textW(String(r + 1)) / 2, ty + 1, PAL[0]);
+  }
+  text(C.cyan, 92, ty + 12, PAL[7]);
+  const my = ty + 26;
+  if (done) wrapT(S.end.text, 80).forEach((s, i) => text(s, 6, my + i * 10, PAL[S.end.c]));
+  else if (!nCanRelease(S) && S.round >= NMIN) text(C.notYet, 6, my, PAL[14]);
+  else if (S.round < NMIN) text('PICK ONE JOB PER PERSON, THEN RUN THE ROUND. * = THEIR SPECIALTY (+' + pct(TUNE.staffBonus - 1) + ').', 6, my, PAL[7]);
+  else text(C.ready, 6, my, PAL[10]);
+  R(528, 14, 112, 330, PAL[1]); R(528, 14, 1, 330, PAL[7]);
+  text(p.pet, 534, 20, PAL[15]); let yy = 30;
+  wrapT(p.sp.toUpperCase() + ' OF ' + p.owner, 17).forEach(s => { text(s, 534, yy, PAL[7]); yy += 9; });
+  yy += 3; text('DX:', 534, yy, PAL[11]); yy += 9; wrapT(p.a.name, 17).forEach(s => { text(s, 534, yy, PAL[13]); yy += 9; });
+  C.side(S).forEach(s => { text(s, 534, yy, PAL[14]); yy += 9; });
+  yy += 6; text('CASH $' + G.money, 534, yy, PAL[14]); yy += 14;
+  text('MAIN CLINIC', 534, yy, PAL[7]); yy += 9; text('CLOCK FROZEN', 534, yy, (Math.floor(G.t * 1.5) & 1) ? PAL[11] : PAL[3]); yy += 9;
+  text('NOTHING WORSENS', 534, yy, PAL[8]); yy += 9; text('WHILE YOU STAY', 534, yy, PAL[8]);
+  if (done) btn(534, 300, 100, 20, 'BACK TO MAIN', leaveStay, true, 14);
+  else {
+    btn(534, 180, 100, 18, S.auto ? 'AUTO-TREAT: ON' : 'AUTO-TREAT', () => { S.auto = !S.auto; if (S.auto) S.usedAuto = true; }, true, S.auto ? 14 : 13);
+    btn(534, 201, 100, 18, 'SKIP TO END', () => { S.auto = true; S.usedAuto = true; QUIET = true; autoFinish(S); QUIET = false; sfx(S.end.kind === 'dead' ? 'death' : S.p.outcome === 'good' ? 'good' : 'bad'); }, S.phase !== 'done', 13);
+    text('DOCTORS TAKE OVER:', 534, 224, PAL[8]); text('NO VISIT BONUS', 534, 233, PAL[8]);
+    btn(534, 250, 100, 20, 'RUN ROUND', () => nRunRound(S), !run && !S.auto && S.slots.some(a => a), 10);
+    btn(534, 276, 100, 20, 'RELEASE PET', () => nRelease(S), nCanRelease(S) && !S.auto, 11);
+    text('SPACE = RUN ROUND', 534, 302, PAL[8]); text(C.footer, 534, 311, PAL[8]);
+  }
+  R(0, 344, W, 56, PAL[0]); R(0, 345, W, 55, PAL[1]); R(0, 344, W, 1, PAL[7]); R(0, 346, W, 1, PAL[8]);
+  C.legend.forEach(([s, c], i) => text(s, 8, 351 + i * 9, PAL[c]));
+}
+/* --- list of referred pets (clinic tabs) --- */
+function drawRefList(key) {
+  const c = CL[key]; R(VIEW.x, VIEW.y, VIEW.w, VIEW.h, '#050514');
+  text(c.name, 14, VIEW.y + 10, PAL[11], 2);
+  box(14, VIEW.y + 36, 500, 220, 1, 'REFERRED PATIENTS');
+  if (!c.list.length) text('NO PATIENTS RIGHT NOW. REFER ' + (key === 'nephro' ? 'KIDNEY' : 'CANCER') + ' CASES FROM THE EXAM ROOM.', 26, VIEW.y + 60, PAL[7]);
+  c.list.slice(0, 4).forEach((p, i) => {
+    const y = VIEW.y + 54 + i * 48;
+    text(p.pet + ' (' + p.sp + ')  -  ' + p.owner, 26, y, PAL[15]); text(p.a.name, 26, y + 10, PAL[13]);
+    text('AUTO-TREAT ' + pctText(p.prog), 26, y + 22, PAL[7]); bar(110, y + 24, 200, p.prog, PAL[8]);
+    btn(360, y + 4, 140, 18, 'START STAY', () => startStay(p), !G.stay, 10);
+  });
+  text('START A STAY TO RUN THE CASE YOURSELF: THE MAIN CLINIC FREEZES DURING THE STAY.', 14, VIEW.y + 268, PAL[11]);
+  const od = autoOdds(key);
+  text('PETS YOU DO NOT VISIT ARE AUTO-TREATED BY THE CLINIC DOCTORS: ABOUT ' + pct(od.good) + ' GREAT,', 14, VIEW.y + 280, PAL[7]);
+  text(pct(od.dead) + ' LOST, AND NO VISIT BONUS. YOU CAN ALSO HAND A STAY OVER TO THEM WITH AUTO-TREAT.', 14, VIEW.y + 290, PAL[7]);
+  text('A STAY IS BEST, BUT BE CAREFUL: THE PET MAY NOT SURVIVE IF YOU CARE POORLY.', 14, VIEW.y + 300, PAL[7]);
+  btn(14, VIEW.y + 314, 120, 15, 'BACK TO MAIN', () => { G.view = 'main'; }, true, 14);
+}
+/* ------------------------------------------------------------ tutorial */
+const helpPages = () => {
+  const dial = SC.nephro.acts.dialysis, surg = SC.onco.acts.surgery, rn = REL.nephro, ro = REL.onco, bonus = pct(TUNE.staffBonus - 1);
+  return [
+  {t:'THE BASICS', p:[
+    '#YOUR JOB: KEEP THE CLINIC OPEN, THE PETS ALIVE AND THE BILLS PAID.',
+    '- SURVIVE THE NUMBER OF WEEKS YOU CHOSE AT THE START. THE TOP BAR SHOWS YOUR WEEK.',
+    '',
+    '- 1. A PET ARRIVES AT THE FRONT DESK. CLICK IT, THEN PRESS CHECK IN. IT GOES TO A PEN IN THE WAITING AREA.',
+    '- 2. ASSIGN A NURSE TO IT (OR LET AUTO-ASSIGN DO IT, KEY T). THE NURSE TAKES THE PET TO A FREE EXAM ROOM AND TREATS IT.',
+    '- 3. WHEN TREATMENT ENDS THE PET RECOVERS IN A KENNEL. WHEN IT SAYS READY, PRESS CALL OWNER.',
+    '- 4. THE OWNER ARRIVES AT THE DESK. PRESS CHECK OUT TO GET PAID AND GAIN REPUTATION.',
+    '',
+    '#DO NOT KEEP THEM WAITING',
+    '- PETS GET WORSE WHILE THEY WAIT: ROUTINE, THEN URGENT, THEN CRITICAL. THEY CAN DIE, AND THAT COSTS ' + TUNE.deathRep + ' REPUTATION.',
+    '- OWNERS ALSO LOSE PATIENCE AT THE DESK AND WALK OUT.',
+    '- THE NEXT BUTTON (KEY N) JUMPS TO WHATEVER NEEDS YOU MOST. THE SIDEBAR LISTS EVERY PET WITH ITS HEALTH AND STATUS.',
+  ]},
+  {t:'YOUR NURSES', p:[
+    '#SKILLS MATTER',
+    '- EACH NURSE IS POOR, OK OR EXPERT WITH EACH SPECIES. CLICK A NURSE IN THE STAFF LIST TO SEE THEIR SKILLS.',
+    '- EXPERTS WORK FASTER AND SOMETIMES EARN TIPS. POOR NURSES WORK SLOWER AND CAN CAUSE COMPLICATIONS.',
+    '- A NURSE TRAINED IN A SPECIALTY ALSO RAISES THE ODDS WHEN YOU TREAT A SPECIALTY CASE IN-HOUSE.',
+    '',
+    '#AUTO-ASSIGN (KEY T)',
+    '- IDLE NURSES AUTOMATICALLY TAKE THE MOST URGENT WAITING PET, PREFERRING THE BEST SKILL MATCH.',
+    '- TURN IT OFF TO CHOOSE EVERY NURSE YOURSELF.',
+    '',
+    '#THE THIRD NURSE',
+    '- ' + NURSE_CARA.name + ' COSTS $' + HIRE_COST + ' TO HIRE AND OPENS EXAM ROOM C, SO YOU CAN TREAT THREE PETS AT ONCE.',
+    '- SHE ALSO COSTS MORE IN WAGES, SO ONLY HIRE HER WHEN THE WAITING ROOM IS CONSTANTLY FULL.',
+    '- YOU CAN FIRE AN IDLE NURSE AND RE-HIRE LATER FOR THE SAME $' + HIRE_COST + '. YOU CANNOT FIRE YOUR LAST ONE.',
+  ]},
+  {t:'MONEY, RENT AND EVICTION', p:[
+    '#EVERY DAY (8:00 TO 20:00)',
+    '- THE END-OF-DAY SUMMARY PAYS WAGES: ' + ROSTER.map(n => n.name + ' $' + n.wage).join(', ') + '.',
+    '',
+    '#EVERY ' + TUNE.rentDays + ' DAYS',
+    '- RENT IS DUE: $' + RENT_BASE + ', PLUS $' + RENT_EXAM_C + ' WHILE EXAM C IS OPEN. THE SIDEBAR COUNTS DOWN THE DAYS.',
+    '- YOUR REPUTATION ON RENT DAY ADJUSTS IT: ' + REP_RENT.map((t, i) => t.mod < 0 ? t.min + '+ = ' + pct(-t.mod) + ' OFF' : t.mod > 0 ? 'BELOW ' + REP_RENT[i - 1].min + ' = ' + pct(t.mod) + ' MORE' : '').filter(Boolean).join(', ') + '.',
+    '',
+    '#IF YOU GO BELOW ZERO',
+    '- A MISSED PAYDAY COSTS ' + TUNE.missRep + ' REPUTATION AND WARNS YOU THAT THE NURSES ARE GRUMBLING.',
+    '- MISS PAYDAY ' + TUNE.strikeQuit + ' TIMES IN A ROW AND YOUR MOST EXPENSIVE NURSE QUITS. YOU CANNOT HIRE ANYONE WITHOUT CASH.',
+    '- MISSING RENT BRINGS A FINAL NOTICE. MISS IT ' + TUNE.rentStrikes + ' TIMES IN A ROW AND YOU ARE EVICTED: GAME OVER.',
+    '- ONE GOOD PAYDAY CLEARS THE WARNINGS.',
+  ]},
+  {t:'REFERRING TO SPECIALISTS', p:[
+    '#SPOT THE TOUGH CASES',
+    '- SOME PETS NEED A SPECIALIST. KIDNEY DISEASE GOES TO NEPHROLOGY AND SUSPECTED CANCER GOES TO ONCOLOGY.',
+    '- AFTER THE QUICK EXAM, THE NURSE ASKS YOU TO DECIDE: REFER TO THE CLINIC, OR TREAT HERE.',
+    '',
+    '#TREAT HERE',
+    '- IT TAKES LONGER AND IT IS A GAMBLE (ABOUT ' + pct(INHOUSE_GOOD) + ', BETTER WITH A TRAINED NURSE). A BAD RESULT COSTS ' + TUNE.inhouseFailRep + ' REPUTATION.',
+    '',
+    '#REFER',
+    '- THE SPECIALIST CLINIC TAKES THE PET. YOU KEEP ABOUT ' + pct(TUNE.referPay) + ' OF THE FEE AND GAIN REPUTATION FOR A GOOD RESULT.',
+    '- IF YOU DO NOTHING, THE CLINIC DOCTORS AUTO-TREAT THE PET: ABOUT ' + pct(autoOdds('onco').good) + ' (ONCOLOGY) TO ' + pct(autoOdds('nephro').good) + ' (NEPHROLOGY) GREAT RESULTS, SOME LOSSES.',
+    '',
+    '#VISIT THE CLINIC YOURSELF',
+    '- OPEN THE NEPHRO OR ONCO TAB (KEYS 2 AND 3) AND PRESS START STAY. YOU RUN THE CASE ROUND BY ROUND.',
+    '- WHILE YOU ARE IN A STAY THE MAIN CLINIC IS COMPLETELY FROZEN. VISITING NEVER COSTS YOU TIME.',
+    '- NOT FEELING LIKE A DOCTOR? PRESS AUTO-TREAT IN A STAY, OR SKIP TO END. THE STAFF FINISH THE CASE, BUT THERE IS NO VISIT BONUS.',
+    '- A GREAT RESULT PAYS ' + pct(TUNE.visitPay) + ' OF THE FEE AND ' + TUNE.visitRep + ' REPUTATION.',
+  ]},
+  {t:'NEPHROLOGY STAYS', p:[
+    '#THE GOAL',
+    '- KEEP THE PET ALIVE AND STABLE, THEN RELEASE IT. A STAY LASTS UP TO ' + NMAX + ' ROUNDS, ' + PERIOD.length + ' PER DAY.',
+    '',
+    '#EACH ROUND',
+    '- GIVE ' + SC.nephro.staff.map(s => s.name).join(' AND ') + ' ONE JOB EACH, THEN PRESS RUN ROUND (SPACE). A STARRED JOB IS THAT NURSE\'S SPECIALTY: +' + bonus + '.',
+    '- FLUIDS RAISE HYDRATION. DIALYSIS CLEARS TOXINS FAST BUT COSTS $' + dial.cost + ', DRIES THE PET AND CANNOT BE USED TWO ROUNDS RUNNING.',
+    '- DIET AND MEDS RAISE COMFORT. OBSERVE IS A SMALL SAFE BOOST.',
+    '',
+    '#WATCH THE VITALS',
+    '- TOXINS LOW, HYDRATION ' + SC.nephro.vit[1].lo + ' TO ' + SC.nephro.vit[1].hi + ', COMFORT ' + SC.nephro.vit[2].lo + '+. THE YELLOW TICK SHOWS WHERE YOUR PLAN WILL LAND.',
+    '- TOO MUCH FLUID IS AS DANGEROUS AS TOO LITTLE. THE DISEASE PUSHES THE PET BACK EVERY ROUND.',
+    '- CRISES HAPPEN: VOMITING, BLOOD PRESSURE SPIKES, SEIZURES. KEEP A BUFFER.',
+    '',
+    '#RELEASE FROM ROUND ' + NMIN + ' ONCE TOXINS ARE ' + rn.tox + ' OR LESS. GREAT RESULT NEEDS HEALTH ' + rn.goodHp + '+, TOXINS ' + rn.goodTox + '-, COMFORT ' + rn.goodCom + '+.',
+  ]},
+  {t:'ONCOLOGY STAYS', p:[
+    '#STAGE FIRST',
+    '- THE CANCER HAS A HIDDEN STAGE. UNTIL YOU DO STAGING (ONCE), TREATMENTS WORK AT ONLY ' + pct(TUNE.blind) + '.',
+    '- THE STAGE DECIDES THE BEST TREATMENT: THE RIGHT ONE GETS +' + pct(TUNE.fit - 1) + '. THE LOG TELLS YOU WHICH.',
+    '',
+    '#THE JOBS (' + SC.onco.staff.map(s => s.name).join(' AND ') + ', EACH WITH SPECIALTIES)',
+    '- CHEMO: STRONG BUT HARSH, NOT TWO ROUNDS RUNNING. RADIATION: GENTLER.',
+    '- SURGERY: ONE TIME ONLY AND THE PET NEEDS HEALTH ' + surg.needHp + '+. BIG TUMOR DROP, BIG COST.',
+    '- SUPPORT: COMFORT AND HEALTH. OWNER TALK: RAISES OWNER TRUST.',
+    '',
+    '#KEEP THE OWNER ON SIDE',
+    '- TRUST DRAINS EVERY ROUND. IF IT HITS ZERO THE OWNER TAKES THE PET HOME EARLY AND YOU LOSE ' + TUNE.withdrawRep + ' REPUTATION.',
+    '',
+    '#RELEASE FROM ROUND ' + NMIN + ' ONCE THE TUMOR IS ' + ro.tumor + ' OR LESS.',
+    '- A GREAT RESULT NEEDS TUMOR ' + ro.goodTumor + '-, HEALTH ' + ro.goodHp + '+, TRUST ' + ro.goodTrust + '+. ONCOLOGY IS HARDER THAN NEPHROLOGY.',
+  ]},
+  {t:'OWNERS AND NAUGHTY PETS', p:[
+    '#OWNER PERSONALITIES',
+    '- EVERY OWNER HAS A PERSONALITY. SELECT A PET AND LOOK AT THE OWNER LINE IN THE BOTTOM PANEL.',
+    '- CALM: WAITS A LONG TIME AT THE DESK AND NEVER GRUMBLES ABOUT WAITS.',
+    '- HURRIED: LOSES PATIENCE FAST, AND GRUMBLES (-1 REPUTATION) IF THEIR PET WAITED TOO LONG.',
+    '- GENEROUS: TIPS ' + pct(PERS.GENEROUS.tip) + ' EXTRA AND ADDS ' + PERS.GENEROUS.repBonus + ' REPUTATION.',
+    '- WORRIER: GETS UPSET FASTER WHEN A PET GETS WORSE, BUT TIPS ' + pct(PERS.WORRIER.relief) + ' WHEN IT RECOVERS WELL.',
+    '- FRIENDLY: NO FUSS EITHER WAY.',
+    '',
+    '#PETS MISBEHAVE',
+    '- A PET IN THE WAITING AREA CAN SLIP OUT OF ITS PEN AND RUN AROUND THE CLINIC. CLICK IT AND SEND A FREE NURSE TO CATCH IT. AUTO-ASSIGN DOES THIS TOO.',
+    '- IF NOBODY CATCHES IT WITHIN ' + RUN_TIME + ' SECONDS, IT BOLTS OUT THE DOOR AND YOU LOSE ' + TUNE.fleeRep + ' REPUTATION. IT STILL GETS WORSE WHILE LOOSE.',
+    "- SOME PETS WON'T HOLD STILL AT THE EXAM, SO TREATMENT TAKES LONGER. EXPERT NURSES CALM PETS BEST.",
+  ]},
+  {t:'CONTROLS', p:[
+    '#MOUSE',
+    '- CLICK PETS, OWNERS AND NURSES. DRAG TO PAN THE CLINIC. THE WHEEL OR Z ZOOMS.',
+    '',
+    '#KEYS',
+    '- SPACE OR P: PAUSE (EVERYTHING FREEZES)     1 2 3: MAIN, NEPHRO, ONCO',
+    '- N: JUMP TO THE NEXT PET THAT NEEDS YOU     F: FOLLOW THE SELECTED PET OR NURSE',
+    '- T: AUTO-ASSIGN ON OR OFF     M: MUTE     ARROWS OR WASD: PAN     TAB: SWITCH CLINIC',
+    '- H OR THE ? BUTTON: OPEN THIS TUTORIAL ANY TIME. IN A STAY, SPACE RUNS THE ROUND.',
+    '- O OR THE PREFS BUTTON: MUSIC AND SOUND VOLUME, SAVE GAME, AND QUIT TO THE MENU.',
+    '',
+    '#A GOOD FIRST DAY',
+    '- KEEP AUTO-ASSIGN ON AND CHECK PETS IN QUICKLY. REFER KIDNEY AND CANCER CASES. CALL OWNERS AS SOON AS PETS ARE READY.',
+    '- SAVE $' + HIRE_COST + ' BEFORE HIRING ' + NURSE_CARA.name + ', AND REMEMBER THE FIRST RENT IS DUE AT THE END OF DAY ' + TUNE.rentDays + '.',
+  ]},
+  ];
+};
+function openHelp(pg) { if (G.help) return; G.help = {pg:pg || 0, was:G.paused}; G.paused = true; }
+function closeHelp() { if (!G.help) return; G.paused = G.help.was; G.help = null; try { localStorage.setItem('pc_help_seen', '1'); } catch (e) {} }
+function helpKey(k) {
+  const H = G.help; if (!H) return;
+  if (k === 'escape' || k === 'h' || k === '?') closeHelp();
+  else if (k === 'arrowright' || k === ' ' || k === 'enter') { if (H.pg < helpPages().length - 1) H.pg++; else closeHelp(); }
+  else if (k === 'arrowleft' && H.pg > 0) H.pg--;
+}
+function drawHelp(H) {
+  const pg = helpPages()[H.pg], x = 40, y = 24, w = 560, h = 350;
+  ctx.globalAlpha = 0.75; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  box(x, y, w, h, 1, 'HOW TO PLAY ' + (H.pg + 1) + '/' + helpPages().length + ' - ' + pg.t);
+  let yy = y + 20;
+  pg.p.forEach(s => {
+    if (!s) { yy += 5; return; }
+    if (s[0] === '#') { text(s.slice(1), x + 14, yy, PAL[14]); yy += 11; return; }
+    const bullet = s[0] === '-'; wrapT(bullet ? s.slice(2) : s, bullet ? 85 : 87).forEach((l, i) => { if (bullet && i === 0) text('>', x + 14, yy, PAL[11]); text(l, x + (bullet ? 24 : 14), yy, PAL[15]); yy += 9; });
+    yy += 2;
+  });
+  for (let i = 0; i < helpPages().length; i++) R(x + w / 2 - helpPages().length * 7 + i * 14, y + h - 33, 10, 4, PAL[i === H.pg ? 14 : 8]);
+  btn(x + 14, y + h - 26, 80, 16, 'BACK', () => { if (H.pg > 0) H.pg--; }, H.pg > 0, 7);
+  btn(x + w / 2 - 45, y + h - 26, 90, 16, 'CLOSE (ESC)', closeHelp, true, 12);
+  const last = H.pg === helpPages().length - 1;
+  btn(x + w - 94, y + h - 26, 80, 16, last ? 'PLAY!' : 'NEXT', () => { if (last) closeHelp(); else H.pg++; }, true, 10);
+}
+function drawTitle() {
+  ctx.globalAlpha = 0.72; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  box(110, 60, 420, 270, 1);
+  textC('PAWS & CLAWS', 320, 78, PAL[14], 4);
+  textC('VET CLINIC', 320, 112, PAL[11], 4);
+  textC('A TINY DOS-STYLE CLINIC SIM', 320, 150, PAL[7]);
+  const L = ['CHECK PETS IN AT THE FRONT DESK', 'HAND THEM TO A NURSE', 'REFER TOUGH CASES TO SPECIALISTS', 'CALL OWNERS AND CHECK PETS OUT',
+             '', 'MOUSE: CLICK THINGS     DRAG: PAN VIEW', 'WHEEL/Z: ZOOM   SPACE: PAUSE   TAB: CLINICS', 'N: NEXT TASK   F: FOLLOW   M: MUTE   T: AUTO-ASSIGN   H: HELP'];
+  L.forEach((l, i) => textC(l, 320, 172 + i * 12, i < 4 ? PAL[15] : PAL[7]));
+  if (Math.floor(G.t * 2) & 1) textC('- CLICK OR PRESS ANY KEY TO BEGIN -', 320, 300, PAL[10]);
+}
+function fmtTime(sec) { const m = Math.round(sec / 60), h = Math.floor(m / 60); return (h ? h + 'H ' : '') + (m % 60) + 'M'; }
+function openPrefs() { if (G.prefs) return; G.prefs = {was:G.paused, msg:''}; if (G.mode === 'play') G.paused = true; }
+function closePrefs() { if (!G.prefs) return; if (G.mode === 'play') G.paused = G.prefs.was; G.prefs = null; }
+function saveNow() { if (saveGame()) G.prefs.msg = 'GAME SAVED!'; else G.prefs.msg = 'COULD NOT SAVE.'; }
+function quitToMenu() { saveGame(true); G.prefs = null; G.paused = false; toSetup(); }
+function drawPrefs(P) {
+  ctx.globalAlpha = 0.6; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  const x = 120, y = 44, w = 400, h = 300;
+  box(x, y, w, h, 1, 'PREFERENCES');
+  const slider = (label, key, yy) => {
+    text(label, x + 20, yy, PAL[11]);
+    btn(x + 20, yy + 12, 20, 16, '-', () => setPref(key, PREFS[key] - 1), PREFS[key] > 0, 7);
+    for (let i = 0; i < 10; i++) {
+      const sx = x + 46 + i * 24, on = i < PREFS[key];
+      R(sx, yy + 12, 22, 16, PAL[0]); R(sx + 1, yy + 13, 20, 14, PAL[on ? 10 : 8]);
+      hit(sx, yy + 12, 22, 16, () => setPref(key, i + 1 === PREFS[key] ? i : i + 1));
+    }
+    btn(x + 288, yy + 12, 20, 16, '+', () => setPref(key, PREFS[key] + 1), PREFS[key] < 10, 7);
+    text(PREFS[key] + '/10', x + 318, yy + 16, PAL[15]);
+  };
+  slider('MUSIC VOLUME', 'music', y + 26);
+  slider('SOUND EFFECTS VOLUME', 'sfx', y + 70);
+  btn(x + 20, y + 112, 170, 18, muted ? 'SOUND IS OFF - TURN ON' : 'SOUND IS ON - MUTE ALL', toggleMute, true, muted ? 12 : 7);
+  R(x + 20, y + 140, w - 40, 1, PAL[8]);
+  text('SAVED GAMES', x + 20, y + 150, PAL[11]);
+  const sv = readSave(), can = canSave();
+  btn(x + 20, y + 162, 170, 18, 'SAVE GAME', saveNow, can, 10);
+  text(P.msg || (sv ? 'LAST SAVE: DAY ' + sv.g.day : 'NO SAVED GAME YET'), x + 200, y + 167, PAL[P.msg ? 10 : 7]);
+  btn(x + 20, y + 188, 170, 18, 'SAVE AND QUIT TO MENU', quitToMenu, G.mode === 'play' && !G.stay && !G.summary && !G.over, 14);
+  text('THE GAME ALSO SAVES AT THE START OF EVERY DAY.', x + 20, y + 214, PAL[8]);
+  if (!can) text('SAVING WORKS WHILE YOU RUN THE MAIN CLINIC.', x + 20, y + 226, PAL[8]);
+  btn(x + w / 2 - 50, y + h - 30, 100, 18, 'CLOSE', closePrefs, true, 10);
+}
+const saveWeek = sv => Math.ceil(sv.g.day / TUNE.rentDays);
+function chooseLength(j) {                          // starting over replaces the saved game, so ask first when there is one
+  G.cfg.len = j; const sv = readSave();
+  if (!sv) { beginPlay(); return; }
+  askConfirm(['START A NEW GAME?', ...wrapT('YOUR SAVED GAME (DAY ' + sv.g.day + ', WEEK ' + saveWeek(sv) + '/' + sv.g.weeks + ') WILL BE REPLACED AT THE END OF DAY 1 OF THE NEW GAME. USE CONTINUE TO KEEP PLAYING THE SAVED GAME INSTEAD.', 52)], 'START NEW GAME', beginPlay, 10);
+}
+function askConfirm(lines, yesLabel, yesFn, yesBg) { G.confirm = {lines, yesLabel, yesFn, yesBg}; }
+function drawConfirm(C) {
+  ctx.globalAlpha = 0.6; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  const w = 360, h = 62 + C.lines.length * 11, x = 320 - w / 2, y = 110;
+  box(x, y, w, h, 1, 'ARE YOU SURE?');
+  C.lines.forEach((l, i) => textC(l, 320, y + 22 + i * 11 + (i ? 4 : 0), PAL[i ? 7 : 14]));
+  btn(x + 20, y + h - 28, 150, 18, C.yesLabel, () => { const f = C.yesFn; G.confirm = null; f(); }, true, C.yesBg || 10);
+  btn(x + w - 170, y + h - 28, 150, 18, 'CANCEL', () => { G.confirm = null; }, true, 7);
+}
+function drawSetup() {
+  ctx.globalAlpha = 0.82; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  const x = 100, y = 50, w = 440, h = 300;
+  box(x, y, w, h, 1, 'NEW GAME');
+  textC('SET UP YOUR CLINIC', 320, y + 24, PAL[14], 2);
+  textC('HOW LONG DO YOU WANT TO PLAY?', 320, y + 56, PAL[11]);
+  LENGTHS.forEach((o, j) => {
+    const bw = 128, bx = x + 20 + j * (bw + 12), t = o.weeks + ' WEEKS', t2 = 'ABOUT ' + fmtTime(o.weeks * TUNE.rentDays * DAY_SECONDS);
+    btn(bx, y + 72, bw, 36, o.name, () => chooseLength(j), true, 10);
+    text(t, bx + Math.floor((bw - textW(t)) / 2), y + 114, PAL[15]);
+    text(t2, bx + Math.floor((bw - textW(t2)) / 2), y + 126, PAL[8]);
+  });
+  const sv = readSave(); let ry = y + 156;
+  if (sv) {
+    btn(112, ry, 296, 24, 'CONTINUE: DAY ' + sv.g.day + ', WEEK ' + saveWeek(sv) + '/' + sv.g.weeks, loadGame, true, 14);
+    btn(418, ry, 110, 24, 'DELETE SAVE', () => askConfirm(['DELETE YOUR SAVED GAME?', ...wrapT('DAY ' + sv.g.day + ', WEEK ' + saveWeek(sv) + '/' + sv.g.weeks + ' WILL BE ERASED. THIS CANNOT BE UNDONE.', 52)], 'DELETE SAVE', clearSave, 12), true, 12);
+    ry += 34;
+  }
+  btn(112, ry, 132, 22, 'HOW TO PLAY', () => openHelp(0), true, 9);
+  btn(254, ry, 132, 22, 'PREFERENCES', openPrefs, true, 9);
+  btn(396, ry, 132, 22, 'ABOUT', () => { G.about = true; }, true, 9);
+  textC('CLICK A LENGTH TO START A NEW GAME     OR PRESS 1, 2 OR 3', 320, y + h - 32, PAL[8]);
+  textC(sv ? 'C: CONTINUE     O: PREFERENCES' : 'O: PREFERENCES', 320, y + h - 20, PAL[8]);
+}
+function drawAbout() {
+  ctx.globalAlpha = 0.6; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  const x = 150, y = 80, w = 340, h = 190;
+  box(x, y, w, h, 1, 'ABOUT');
+  textC('PAWS & CLAWS', 320, y + 28, PAL[14], 3);
+  textC('VET CLINIC', 320, y + 56, PAL[11], 3);
+  textC('VERSION ' + VERSION, 320, y + 92, PAL[15]);
+  textC('COPYRIGHT (C) 2026 ' + DEVELOPER, 320, y + 120, PAL[7]);
+  textC('MIT LICENSE', 320, y + 134, PAL[10]);
+  btn(320 - 50, y + h - 34, 100, 18, 'CLOSE', () => { G.about = false; }, true, 10);
+}
+function drawSummary(S) {
+  const x = 130, y = 40, w = 380, h = 302;
+  ctx.globalAlpha = 0.6; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  box(x, y, w, h, 1, 'END OF DAY ' + S.day + ' - WEEK ' + Math.min(G.weeks, Math.ceil(S.day / TUNE.rentDays)) + '/' + G.weeks);
+  let yy = y + 22;
+  const row = (l, v, c) => { v = String(v); text(l, x + 16, yy, PAL[7]); text(v, x + w - 16 - textW(v), yy, PAL[c]); yy += 12; };
+  const money = v => (v < 0 ? '-$' : '$') + Math.abs(v);
+  row('INCOME FROM PATIENTS', money(S.income), 10);
+  S.wages.forEach(([n, wg]) => row('  WAGES - ' + n, '-$' + wg, 12));
+  if (S.rent) {
+    row('RENT - WEEK ' + S.week, '-$' + S.rentBase, 12);
+    const adj = S.rent - S.rentBase;
+    if (adj) row('  ' + (adj < 0 ? 'REPUTATION DISCOUNT ' : 'LOW REPUTATION SURCHARGE ') + pct(Math.abs(S.rentMod)), adj < 0 ? '+$' + -adj : '-$' + adj, adj < 0 ? 10 : 12);
+  }
+  R(x + 16, yy, w - 32, 1, PAL[8]); yy += 6;
+  row('NET FOR THE DAY', money(S.net), S.net >= 0 ? 10 : 12);
+  row('CASH ON HAND', money(S.money), S.money >= 0 ? 14 : 12);
+  yy += 8;
+  row('PETS SENT HOME', S.served, 15); row('PETS LOST', S.lost, S.lost ? 12 : 15); row('REPUTATION', S.rep + '/100', 15);
+  if (S.unpaid) { yy += 4; textC('YOU COULD NOT PAY YOUR BILLS! REPUTATION -' + TUNE.missRep, x + w / 2, yy, PAL[12]); yy += 12; }
+  S.notes.forEach(t => { textC(t, x + w / 2, yy, PAL[14]); yy += 12; });
+  btn(x + w / 2 - 60, y + h - 26, 120, 16, S.evicted ? 'CONTINUE' : S.final ? 'FINISH' : 'NEXT DAY', closeSummary, true, S.evicted ? 12 : 10);
+}
+function drawOver(O) {
+  ctx.globalAlpha = 0.78; R(0, 14, W, 386, PAL[0]); ctx.globalAlpha = 1;
+  const x = 140, y = 56, w = 360, h = 270;
+  box(x, y, w, h, 1);
+  const rating = O.rep >= 80 ? 'A LEGENDARY CLINIC' : O.rep >= 60 ? 'A RESPECTED CLINIC' : O.rep >= 40 ? 'A DECENT CLINIC' : 'YOU BARELY SURVIVED';
+  textC(O.win ? 'YOU DID IT!' : 'EVICTED!', 320, y + 16, PAL[O.win ? 10 : 12], 4);
+  textC(O.win ? 'YOU RAN ' + O.weeks + ' WEEKS: ' + rating : 'THE LANDLORD HAS CHANGED THE LOCKS.', 320, y + 54, PAL[7]);
+  let yy = y + 82;
+  const row = (l, v, c) => { v = String(v); text(l, x + 24, yy, PAL[7]); text(v, x + w - 24 - textW(v), yy, PAL[c]); yy += 14; };
+  if (O.win) row('WEEKS COMPLETED', O.weeks, 15); else row('DAYS IN BUSINESS', O.day, 15);
+  row('PETS SENT HOME', O.served, 10); row('PETS LOST', O.lost, O.lost ? 12 : 15);
+  row('TOTAL EARNED', '$' + O.income, 14); if (O.win) row('CASH AT THE END', (O.money < 0 ? '-$' : '$') + Math.abs(O.money), O.money >= 0 ? 14 : 12); row('FINAL REPUTATION', O.rep + '/100', 15);
+  btn(x + w / 2 - 60, y + h - 32, 120, 18, O.win ? 'PLAY AGAIN' : 'TRY AGAIN', toSetup, true, 10);
+}
+function render() {
+  ui.btns = [];
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = PAL[0]; ctx.fillRect(0, 0, 1280, 800);
+  if (G.view === 'main') drawWorld();
+  ctx.setTransform(2, 0, 0, 2, 0, 0);               // UI is laid out on a 640x400 grid, drawn 2x
+  if (G.view !== 'main' && !G.stay) drawClinic(G.view);
+  drawSidebar(); drawBottom(); drawTop(); if (G.view === 'main') drawLog();
+  if (G.stay) { ui.btns.length = 0; drawStay(G.stay); }
+  if (G.mode === 'play' && G.paused && !G.summary && !G.over && !G.stay && !G.help && !G.prefs) {
+    ctx.globalAlpha = 0.35; R(VIEW.x, VIEW.y, VIEW.w, VIEW.h, PAL[0]); ctx.globalAlpha = 1;
+    const cx = VIEW.x + VIEW.w / 2, cy = VIEW.y + VIEW.h / 2 - 20;
+    box(cx - 90, cy - 22, 180, 52, 1);
+    textC('PAUSED', cx, cy - 12, PAL[14], 3);
+    textC('PRESS SPACE TO RESUME', cx, cy + 16, PAL[7]);
+  }
+  if (G.summary) { ui.btns.length = 0; drawSummary(G.summary); }
+  if (G.over) { ui.btns.length = 0; drawOver(G.over); }
+  if (G.mode === 'setup') { ui.btns.length = 0; drawSetup(); }
+  if (G.about) { ui.btns.length = 0; drawAbout(); }
+  if (G.confirm) { ui.btns.length = 0; drawConfirm(G.confirm); }
+  if (G.prefs) { ui.btns.length = 0; drawPrefs(G.prefs); }
+  if (G.help) { ui.btns.length = 0; drawHelp(G.help); }
+  if (G.mode === 'title') drawTitle();
+}
+
+/* --------------------------------------------------------------- input */
+function pickAt(mx, my) {
+  const wx = (mx * 2 - (VIEW.x * 2 + VIEW.w)) / G.zoom + Math.round(G.cam.x), wy = (my * 2 - (VIEW.y * 2 + VIEW.h)) / G.zoom + Math.round(G.cam.y);
+  const list = G.ents.filter(e => !e.dead).map(e => ({e, d:e.x + e.y})).sort((a, b) => b.d - a.d);
+  for (const {e} of list) {
+    const [sx, sy] = px(e.x, e.y);
+    if (wx >= sx - 13 && wx <= sx + 13 && wy >= sy - 44 && wy <= sy + 6) return e;
+  }
+  return null;
+}
+function evPos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height]; }
+function startGame() { initAudio(); if (G.mode === 'title') { G.mode = 'setup'; G.setupRow = 0; } }
+function beginPlay() {
+  newGame(); G.mode = 'play'; initAudio();
+  store.set('pc_cfg', JSON.stringify(G.cfg));
+  log('WELCOME! SURVIVE ' + G.weeks + ' WEEKS. A FIRST PATIENT IS ON THE WAY.', 11);
+}
+function toSetup() { G.confirm = null; G.prefs = null; G.paused = false; G.over = null; G.summary = null; G.stay = null; G.help = null; G.view = 'main'; G.mode = 'setup'; G.setupRow = 0; }
+function setupKey(k) {
+  if (k >= '1' && k <= String(LENGTHS.length)) chooseLength(+k - 1);
+  else if (k === 'c' && readSave()) loadGame();
+  else if (k === 'o') openPrefs();
+  else if (k === 'm') toggleMute();
+}
+cv.addEventListener('mousedown', ev => {
+  const [x, y] = evPos(ev); mouse.x = x; mouse.y = y; mouse.down = true; mouse.drag = false; mouse.dx = x; mouse.dy = y;
+});
+cv.addEventListener('mousemove', ev => {
+  const [x, y] = evPos(ev);
+  if (mouse.down && G.mode === 'play' && G.view === 'main' && mouse.dx >= VIEW.x && mouse.dx < VIEW.x + VIEW.w && mouse.dy >= VIEW.y && mouse.dy < VIEW.y + VIEW.h) {
+    if (!mouse.drag && Math.hypot(x - mouse.dx, y - mouse.dy) > 4) mouse.drag = true;
+    if (mouse.drag) { G.cam.x -= (x - mouse.x) / G.zoom; G.cam.y -= (y - mouse.y) / G.zoom; G.follow = false; }
+  }
+  mouse.x = x; mouse.y = y;
+});
+addEventListener('mouseup', ev => {
+  if (!mouse.down) return; mouse.down = false;
+  const [x, y] = evPos(ev); mouse.x = x; mouse.y = y;
+  if (mouse.drag) { mouse.drag = false; return; }
+  if (G.mode === 'title') { startGame(); return; }
+  initAudio();
+  for (let i = ui.btns.length - 1; i >= 0; i--) {
+    const b = ui.btns[i];
+    if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { if (b.en) { if (!b.silent) sfx('click'); b.fn(); } return; }
+  }
+  if (G.help || G.prefs || G.mode !== 'play') return;
+  if (G.view === 'main' && x >= VIEW.x && x < VIEW.x + VIEW.w && y >= VIEW.y && y < VIEW.y + VIEW.h) {
+    const e = pickAt(x, y);
+    if (e) { select(e.kind === 'nurse' ? {k:'n', n:e} : {k:'p', p:e.p}, false); sfx('click'); } else { G.sel = null; G.follow = false; }
+  }
+});
+cv.addEventListener('wheel', ev => { ev.preventDefault(); G.zoom = ev.deltaY < 0 ? 2 : 1; }, {passive:false});
+const keys = {};
+addEventListener('keydown', ev => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(ev.key)) ev.preventDefault();
+  if (G.mode === 'title') { startGame(); return; }
+  initAudio();
+  const k = ev.key.toLowerCase(); keys[k] = true;
+  if (G.about) { G.about = false; return; }
+  if (G.confirm) { const C = G.confirm; if (k === 'y') { G.confirm = null; C.yesFn(); } else if (k === 'escape' || k === 'n') G.confirm = null; return; }
+  if (G.prefs) { if (k === 'escape' || k === 'enter' || k === ' ' || k === 'o') closePrefs(); else if (k === 'm') toggleMute(); return; }
+  if (G.help) { helpKey(k); return; }
+  if (G.mode === 'setup') { setupKey(k); return; }
+  if (G.summary) { if (k === ' ' || k === 'enter') closeSummary(); return; }
+  if (G.over) { if (k === ' ' || k === 'enter') toSetup(); return; }
+  if (G.stay) { stayKey(k); return; }
+  if (k === ' ' || k === 'p') G.paused = !G.paused;
+  else if (k === 'z') G.zoom = G.zoom === 1 ? 2 : 1;
+  else if (k === 'm') toggleMute();
+  else if (k === 'h' || k === '?') openHelp(0);
+  else if (k === 'o') openPrefs();
+  else if (k === 'n') nextTask();
+  else if (k === 't') { G.auto = !G.auto; log(G.auto ? 'AUTO-ASSIGN ON: IDLE NURSES TAKE THE MOST URGENT PET.' : 'AUTO-ASSIGN OFF: YOU CHOOSE THE NURSE.', 11); }
+  else if (k === 'f') G.follow = !G.follow;
+  else if (k === 'escape') { G.sel = null; G.follow = false; }
+  else if (k === '1') G.view = 'main';
+  else if (k === '2') G.view = 'nephro';
+  else if (k === '3') G.view = 'onco';
+  else if (k === 'tab') G.view = {main:'nephro', nephro:'onco', onco:'main'}[G.view];
+});
+addEventListener('keyup', ev => { keys[ev.key.toLowerCase()] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+/* ---------------------------------------------------------------- loop */
+let last = performance.now();
+function frame(now) {
+  const rdt = Math.min(0.1, (now - last) / 1000); last = now; G.t += rdt;
+  const mainRuns = G.mode === 'play' && !G.paused && !G.stay && G.view === 'main';   // the main clinic stands still while you visit a specialty clinic
+  if (mainRuns) G.at += rdt;   // animation clock: freezes while paused
+  if (G.stay && !G.help && !G.prefs) stayTick(rdt);
+  if (mainRuns) { let dt = rdt * G.speed; while (dt > 0) { const s = Math.min(dt, 0.05); step(s); dt -= s; } }
+  setMusicOn(!(G.mode === 'play' && G.paused && !G.prefs && !G.help));   // the music rests while the game is paused
+  // camera
+  const pan = 440 / G.zoom * rdt;
+  if (G.mode === 'play' && G.view === 'main') {
+    let moved = false;
+    if (keys['arrowleft'] || keys['a']) { G.cam.x -= pan; moved = true; }
+    if (keys['arrowright'] || keys['d']) { G.cam.x += pan; moved = true; }
+    if (keys['arrowup'] || keys['w']) { G.cam.y -= pan; moved = true; }
+    if (keys['arrowdown'] || keys['s']) { G.cam.y += pan; moved = true; }
+    if (moved) G.follow = false;
+  }
+  if (G.follow && G.sel) {
+    const e = focusEnt(G.sel);
+    if (e && !e.dead) { const [sx, sy] = px(e.x, e.y); const k = Math.min(1, rdt * 6); G.cam.x += (sx - G.cam.x) * k; G.cam.y += (sy - 16 - G.cam.y) * k; }
+  }
+  G.cam.x = clamp(G.cam.x, -460, 560); G.cam.y = clamp(G.cam.y, -60, 460);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+try { const c = JSON.parse(store.get('pc_cfg')); if (c && LENGTHS[c.len]) G.cfg = {len:c.len}; } catch (e) {}
+window.G = G; window.T = {escape, catchWith, caught, saveGame, loadGame, snapshot, readSave, clearSave, PERS, PREFS, setPref, canSave, store, openPrefs, closePrefs, autoOdds, autoPlan, autoRound, autoFinish, newStay, helpPages, TUNE, openHelp, closeHelp, SC, startStay, nRunRound, nResolve, nRelease, nSim, spawnPatient, checkIn, assign, decide, callOwner, checkOut, step, nurses, CL, kennels, rooms, pens, deskSlots};
+</script>
+</body>
+</html>
