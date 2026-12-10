@@ -1,6 +1,10 @@
 # Paws & Claws Vet Clinic
 
-**[Play it now in your browser](https://martycook.github.io/ClawsAndPaws/)** (desktop browser, nothing to install)
+<p align="center">
+  <a href="https://martycook.github.io/ClawsAndPaws/"><img src="assets/play-button.svg" alt="Play Paws &amp; Claws now in your browser" width="400"></a>
+</p>
+
+<p align="center">Works in a desktop browser. Nothing to install.</p>
 
 A tiny DOS-style vet clinic game with pixel art and chiptune music. Check pets in, hand them to your nurses, treat them, call the owners and send everyone home happy. Keep the clinic open, the pets alive and the bills paid.
 
