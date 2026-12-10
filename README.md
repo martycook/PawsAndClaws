@@ -1,5 +1,7 @@
 # Paws & Claws Vet Clinic
 
+**[Play it now in your browser](https://martycook.github.io/ClawsAndPaws/)** (desktop browser, nothing to install)
+
 A tiny DOS-style vet clinic game with pixel art and chiptune music. Check pets in, hand them to your nurses, treat them, call the owners and send everyone home happy. Keep the clinic open, the pets alive and the bills paid.
 
 It is a gentle game with a kids-game feel, so it is meant to be forgiving.
@@ -8,7 +10,7 @@ It is a gentle game with a kids-game feel, so it is meant to be forgiving.
 
 ## Play it
 
-There is nothing to install. Download `index.html` (or clone this repo) and open it in a modern desktop browser. The whole game is that one file: plain JavaScript on an HTML canvas, with no libraries and no build step. The music and sound effects are generated live in the browser, so there are no audio files either.
+There is nothing to install. [Play it online](https://martycook.github.io/ClawsAndPaws/), or download `index.html` (or clone this repo) and open it in a modern desktop browser. The whole game is that one file: plain JavaScript on an HTML canvas, with no libraries and no build step. The music and sound effects are generated live in the browser, so there are no audio files either.
 
 ## How it works
 
