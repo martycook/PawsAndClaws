@@ -8,8 +8,6 @@
 
 A tiny DOS-style vet clinic game with pixel art and chiptune music. Check pets in, hand them to your nurses, treat them, call the owners and send everyone home happy. Keep the clinic open, the pets alive and the bills paid.
 
-It is a gentle game with a kids-game feel, so it is meant to be forgiving.
-
 ![The clinic at work](screenshots/clinic.png)
 
 ## Play it
